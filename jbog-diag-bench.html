@@ -1,0 +1,2073 @@
+<title>JBOG Diag Bench</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: sticky service-panel header; one view at a time; the bench is a live topology + inspector above a full-width console */
+:root{
+  --ground:#E8ECEF; --panel:#FFFFFF; --panel-2:#F2F5F7; --panel-3:#E2E8EC;
+  --line:#C5CFD6; --line-soft:#DCE3E8;
+  --ink:#0F1A24; --ink-2:#3E4F5D; --ink-3:#627586;
+  --accent:#1D5FD0; --accent-deep:#13469E; --accent-wash:#DFE9FA;
+  --l11:#6B3FB8; --l11-wash:#ECE3F8; --l12:#0B7A78; --l12-wash:#D9F0EE;
+  --ok:#23824F; --ok-wash:#DDF0E4; --warn:#A8690C; --warn-wash:#F6EAD5; --bad:#C23A2B; --bad-wash:#F8E0DC;
+  --lane:#93A2AE; --led-off:#A3AEB7; --chassis:#F6F8FA; --chassis-line:#AEBBC5;
+  --term-bg:#0B1218; --term-fg:#CDDDE7; --term-dim:#6A8193; --term-hi:#8DBEFF; --term-ok:#6CCB8D; --term-bad:#FF8C7C; --term-warn:#F0C062; --term-line:#1B2731; --term-chip:#14212B;
+  --shadow:0 1px 2px rgba(15,26,36,.06),0 10px 26px -16px rgba(15,26,36,.35);
+  --f-disp:"Barlow Condensed","Arial Narrow",Arial,sans-serif;
+  --f-body:"Barlow","Segoe UI",Helvetica,Arial,sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+  --r:5px;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --ground:#0E141A; --panel:#161E26; --panel-2:#1C2630; --panel-3:#24303B;
+    --line:#2E3B47; --line-soft:#232F39;
+    --ink:#DDE6EC; --ink-2:#A3B4C0; --ink-3:#7A8EA0;
+    --accent:#5B93F0; --accent-deep:#A9C7FA; --accent-wash:#16253C;
+    --l11:#B497EE; --l11-wash:#251C38; --l12:#4FC7C1; --l12-wash:#0F2A2A;
+    --ok:#4FB57C; --ok-wash:#132A1E; --warn:#E0A443; --warn-wash:#2E2414; --bad:#EE6F5F; --bad-wash:#35191A;
+    --lane:#4C5C6A; --led-off:#3A4651; --chassis:#121A21; --chassis-line:#3A4855;
+    --shadow:0 1px 2px rgba(0,0,0,.4),0 12px 28px -16px rgba(0,0,0,.8);
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --ground:#0E141A; --panel:#161E26; --panel-2:#1C2630; --panel-3:#24303B;
+  --line:#2E3B47; --line-soft:#232F39;
+  --ink:#DDE6EC; --ink-2:#A3B4C0; --ink-3:#7A8EA0;
+  --accent:#5B93F0; --accent-deep:#A9C7FA; --accent-wash:#16253C;
+  --l11:#B497EE; --l11-wash:#251C38; --l12:#4FC7C1; --l12-wash:#0F2A2A;
+  --ok:#4FB57C; --ok-wash:#132A1E; --warn:#E0A443; --warn-wash:#2E2414; --bad:#EE6F5F; --bad-wash:#35191A;
+  --lane:#4C5C6A; --led-off:#3A4651; --chassis:#121A21; --chassis-line:#3A4855;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 12px 28px -16px rgba(0,0,0,.8);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html{scroll-padding-top:130px}
+body{background:var(--ground);color:var(--ink);font-family:var(--f-body);font-size:15.5px;line-height:1.55;-webkit-font-smoothing:antialiased}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:70;background:var(--panel)}
+h1,h2,h3,h4{font-family:var(--f-disp);font-weight:600;margin:0;text-wrap:balance;letter-spacing:.01em}
+h2{font-size:clamp(1.7rem,2.6vw,2.2rem);line-height:1.08}
+h3{font-size:1.3rem;line-height:1.2}
+h4{font-size:1.05rem;letter-spacing:.02em}
+p{margin:0}
+a{color:var(--accent-deep)}
+code,kbd,pre,.mono{font-family:var(--f-mono);font-variant-ligatures:none}
+code{font-size:.84em;background:var(--panel-3);padding:1px 5px;border-radius:3px;overflow-wrap:anywhere}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}}
+
+/* ---------- header ---------- */
+.topbar{position:sticky;top:env(safe-area-inset-top,0px);z-index:60;background:var(--panel);border-bottom:1px solid var(--line)}
+.topbar-in{max-width:1260px;margin:0 auto;padding-block:8px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;align-items:center;gap:14px}
+.brand{display:flex;align-items:center;gap:9px;flex:none}
+.brand .mark{font-family:var(--f-mono);font-size:.6rem;font-weight:600;letter-spacing:.14em;color:#fff;background:var(--accent);padding:4px 6px;border-radius:3px}
+.brand h1{font-size:1.32rem;font-weight:700;letter-spacing:.03em;white-space:nowrap}
+nav.rail{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;flex:1 1 auto;min-width:0}
+nav.rail::-webkit-scrollbar{display:none}
+nav.rail button{font-family:var(--f-disp);font-size:1rem;font-weight:600;letter-spacing:.05em;text-transform:uppercase;background:none;border:0;border-bottom:2px solid transparent;color:var(--ink-3);padding:9px 10px 7px;cursor:pointer;white-space:nowrap}
+nav.rail button:hover{color:var(--ink)}
+nav.rail button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
+.xpchip{flex:none;display:flex;flex-direction:column;gap:3px;width:180px;padding:5px 10px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel-2)}
+.xpchip .rk{font-family:var(--f-disp);font-weight:700;font-size:.95rem;line-height:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.xpchip .xp{font-family:var(--f-mono);font-size:.62rem;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.xpbar{height:4px;background:var(--panel-3);border-radius:2px;overflow:hidden}
+.xpbar i{display:block;height:100%;background:var(--accent);width:0;transition:width .6s}
+.themebtn{flex:none;background:var(--panel-2);border:1px solid var(--line);color:var(--ink-2);border-radius:var(--r);padding:6px 9px;font-family:var(--f-mono);font-size:.68rem;letter-spacing:.05em;cursor:pointer}
+.themebtn:hover{border-color:var(--accent);color:var(--accent-deep)}
+@media (max-width:920px){.topbar-in{flex-wrap:wrap;gap:6px 10px}nav.rail{order:3;flex-basis:100%}.xpchip{margin-left:auto;width:160px}}
+@media (max-width:420px){.brand h1{font-size:1.12rem}.xpchip{width:138px}}
+
+/* ---------- shell ---------- */
+.shell{max-width:1260px;margin:0 auto;padding-block:0 90px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+section.view{display:none;padding-top:24px}
+section.view.on{display:block}
+.vhead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px;margin-bottom:18px}
+.vhead .lede{margin-top:6px}
+.eyebrow{font-family:var(--f-mono);font-size:.68rem;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-3);display:block;margin-bottom:6px}
+.lede{color:var(--ink-2);max-width:68ch}
+.stack{display:flex;flex-direction:column;gap:18px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.muted{color:var(--ink-3)}
+.small{font-size:.84rem}
+button.btn{font-family:var(--f-disp);font-weight:600;font-size:.98rem;letter-spacing:.03em;background:var(--panel);border:1px solid var(--line);color:var(--ink);padding:7px 14px;border-radius:var(--r);cursor:pointer}
+button.btn:hover{border-color:var(--accent);color:var(--accent-deep)}
+button.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.btn.primary:hover{background:var(--accent-deep);border-color:var(--accent-deep);color:#fff}
+:root[data-theme="dark"] button.btn.primary:hover{color:#0E141A}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) button.btn.primary:hover{color:#0E141A}}
+button.btn.sm{font-size:.86rem;padding:5px 10px}
+button.btn:disabled{opacity:.45;cursor:not-allowed}
+.tag{display:inline-block;font-family:var(--f-mono);font-size:.64rem;font-weight:600;letter-spacing:.08em;padding:2px 6px;border-radius:3px;white-space:nowrap}
+.tag.L10{background:var(--accent-wash);color:var(--accent-deep)}
+.tag.L11{background:var(--l11-wash);color:var(--l11)}
+.tag.L12{background:var(--l12-wash);color:var(--l12)}
+.tag.gen{background:var(--panel-3);color:var(--ink-2)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r)}
+.fb{padding:10px 12px;border-radius:var(--r);font-size:.92rem;line-height:1.5}
+.fb.ok{background:var(--ok-wash);border:1px solid var(--ok)}
+.fb.no{background:var(--bad-wash);border:1px solid var(--bad)}
+.fb.info{background:var(--accent-wash);border:1px solid var(--accent)}
+.toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%) translateY(20px);opacity:0;background:var(--ink);color:var(--panel);font-family:var(--f-disp);font-weight:600;font-size:1.05rem;letter-spacing:.03em;padding:9px 16px;border-radius:var(--r);z-index:90;transition:opacity .25s,transform .25s;pointer-events:none;max-width:calc(100% - 32px)}
+.toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+/* ---------- brief ---------- */
+.hero{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:30px;align-items:center;padding-block:12px 6px}
+@media (max-width:900px){.hero{grid-template-columns:minmax(0,1fr)}}
+.hero h2{font-size:clamp(2.1rem,4.4vw,3.2rem);font-weight:700;line-height:1;letter-spacing:.005em}
+.hero .lede{font-size:1.06rem;margin-top:14px}
+.hero .row{margin-top:18px}
+.specs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.specs div{background:var(--panel);padding:12px 14px;display:flex;flex-direction:column;gap:3px;min-width:0}
+.specs b{font-family:var(--f-disp);font-size:1.8rem;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.specs span{font-size:.8rem;color:var(--ink-3);line-height:1.3}
+@media (max-width:520px){.specs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.sec{margin-top:40px;display:flex;flex-direction:column;gap:14px}
+.path{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+@media (max-width:1050px){.path{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:560px){.path{grid-template-columns:minmax(0,1fr)}}
+.step{display:flex;flex-direction:column;gap:6px;padding:14px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);text-align:left;font:inherit;color:inherit;cursor:pointer}
+.step:hover{border-color:var(--accent)}
+.step .no{font-family:var(--f-mono);font-size:.68rem;color:var(--ink-3);letter-spacing:.1em}
+.step b{font-family:var(--f-disp);font-size:1.2rem;font-weight:700}
+.step span{font-size:.86rem;color:var(--ink-2)}
+.step .st{font-family:var(--f-mono);font-size:.64rem;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);margin-top:auto}
+.step .st.done{color:var(--ok)}
+.ladder{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:3px}
+@media (max-width:760px){.ladder{grid-template-columns:repeat(6,minmax(0,1fr))}}
+.rung{background:var(--panel);border:1px solid var(--line);border-radius:3px;padding:8px 6px;display:flex;flex-direction:column;gap:3px;min-width:0}
+.rung b{font-family:var(--f-disp);font-size:1.15rem;font-weight:700}
+.rung span{font-size:.72rem;color:var(--ink-3);line-height:1.25}
+.rung.hot{background:var(--accent-wash);border-color:var(--accent)}
+.rung.hot.L11{background:var(--l11-wash);border-color:var(--l11)}
+.rung.hot.L12{background:var(--l12-wash);border-color:var(--l12)}
+.ranks{display:flex;flex-wrap:wrap;gap:8px}
+.rankc{flex:1 1 150px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);display:flex;flex-direction:column;gap:2px}
+.rankc b{font-family:var(--f-disp);font-size:1.05rem}
+.rankc span{font-family:var(--f-mono);font-size:.66rem;color:var(--ink-3)}
+.rankc.me{border-color:var(--accent);background:var(--accent-wash)}
+
+/* ---------- learn ---------- */
+.learn{display:grid;grid-template-columns:240px minmax(0,1fr);gap:26px;align-items:start}
+@media (max-width:880px){.learn{grid-template-columns:minmax(0,1fr)}}
+.modlist{display:flex;flex-direction:column;gap:2px;position:sticky;top:calc(env(safe-area-inset-top,0px) + 76px)}
+@media (max-width:880px){.modlist{position:static;flex-direction:row;overflow-x:auto;scrollbar-width:thin;padding-bottom:4px}}
+.modlist button{display:flex;gap:10px;align-items:baseline;text-align:left;font:inherit;font-size:.95rem;padding:8px 10px;border:1px solid transparent;border-radius:var(--r);background:none;color:var(--ink-2);cursor:pointer;flex:none}
+.modlist button .k{font-family:var(--f-mono);font-size:.68rem;color:var(--ink-3)}
+.modlist button .ck{margin-left:auto;font-family:var(--f-mono);font-size:.62rem;color:var(--ok);padding-left:8px}
+.modlist button:hover{color:var(--ink)}
+.modlist button[aria-selected="true"]{background:var(--panel);color:var(--ink);border-color:var(--line)}
+.mod{display:flex;flex-direction:column;gap:16px;max-width:820px;min-width:0}
+.mod > p,.mod li{color:var(--ink-2)}
+.mod h3{margin-top:12px}
+.mod ul,.mod ol{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:6px}
+.mod li b,.mod p b{color:var(--ink)}
+.tblwrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r);background:var(--panel)}
+table.tbl{border-collapse:collapse;width:100%;font-size:.88rem}
+.tbl th{font-family:var(--f-mono);font-size:.64rem;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--ink-3);text-align:left;padding:8px 10px;background:var(--panel-2);border-bottom:1px solid var(--line);white-space:nowrap}
+.tbl td{padding:8px 10px;border-bottom:1px solid var(--line-soft);vertical-align:top;color:var(--ink-2)}
+.tbl td:first-child{color:var(--ink);font-weight:500}
+.tbl tr:last-child td{border-bottom:0}
+.tbl td.nw{white-space:nowrap}
+.note{padding:12px 14px;background:var(--accent-wash);border-radius:var(--r);font-size:.92rem;color:var(--ink)}
+.note.warn{background:var(--warn-wash)}
+pre.snip{background:var(--term-bg);color:var(--term-fg);padding:10px 12px;border-radius:var(--r);overflow-x:auto;font-size:12px;line-height:1.5;margin:0}
+pre.snip .hl{color:var(--term-warn)}
+pre.snip .bad{color:var(--term-bad)}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-family:var(--f-mono);font-size:.74rem}
+.flow span{padding:5px 8px;background:var(--panel);border:1px solid var(--line);border-radius:3px}
+.flow i{font-style:normal;color:var(--ink-3)}
+.check{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.check .qt{font-weight:600}
+.check .eyebrow{margin:0}
+
+/* ---------- options (shared) ---------- */
+.opts{display:grid;gap:7px}
+.optbtn{display:flex;gap:10px;align-items:flex-start;text-align:left;font:inherit;font-size:.93rem;line-height:1.4;padding:9px 12px;border:1px solid var(--line);background:var(--panel-2);border-radius:var(--r);cursor:pointer;color:var(--ink)}
+.optbtn:hover:not(:disabled){border-color:var(--accent)}
+.optbtn .ltr{font-family:var(--f-mono);font-size:.7rem;color:var(--ink-3);padding-top:2px;flex:none}
+.optbtn.pick{border-color:var(--accent);background:var(--accent-wash)}
+.optbtn.right{border-color:var(--ok);background:var(--ok-wash)}
+.optbtn.wrong{border-color:var(--bad);background:var(--bad-wash)}
+.optbtn:disabled{cursor:default}
+/* ---------- bench ---------- */
+.benchbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:10px 12px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r)}
+.benchbar .row{gap:8px;min-width:0;max-width:100%}
+#faultSel{flex:1 1 170px;width:0;min-width:0;max-width:360px}
+@media (max-width:640px){.benchbar > .row:last-child{flex:1 1 100%}#faultSel{max-width:none}}
+.modepill{font-family:var(--f-mono);font-size:.68rem;font-weight:600;letter-spacing:.1em;text-transform:uppercase;padding:5px 8px;border-radius:3px;background:var(--panel-3);color:var(--ink-2);white-space:nowrap}
+.modepill.case{background:var(--accent-wash);color:var(--accent-deep)}
+.modepill.fixed{background:var(--ok-wash);color:var(--ok)}
+select{font:inherit;font-size:.92rem;padding:6px 8px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);color:var(--ink);max-width:100%;min-width:0}
+label.tgl{display:inline-flex;gap:6px;align-items:center;font-size:.84rem;color:var(--ink-2);cursor:pointer}
+label.tgl input{accent-color:var(--accent)}
+.casepanel{margin-top:14px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.casehead{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:9px 16px;background:var(--accent-wash);border-bottom:1px solid var(--line)}
+.casehead .ticket-id{font-family:var(--f-mono);font-size:.74rem;font-weight:600;letter-spacing:.08em;color:var(--accent-deep)}
+.casebody{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:18px;padding:14px 16px}
+@media (max-width:900px){.casebody{grid-template-columns:minmax(0,1fr)}}
+.casebody h3{margin-bottom:6px}
+.ticket-text{color:var(--ink-2);font-size:.95rem}
+.qgroup{display:flex;flex-direction:column;gap:7px}
+.qgroup h4{font-size:1rem}
+.bench-grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:14px;margin-top:14px}
+@media (max-width:1040px){.bench-grid{grid-template-columns:minmax(0,1fr)}}
+.topo-wrap{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:10px;min-width:0}
+.topo-scroll{overflow-x:auto}
+svg#topo{display:block;width:100%;min-width:760px;height:auto}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:.78rem;color:var(--ink-3);padding:8px 4px 2px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%}
+.legend i.ok{background:var(--ok)} .legend i.warn{background:var(--warn)} .legend i.bad{background:var(--bad)} .legend i.off{background:var(--led-off)} .legend i.uid{background:var(--accent)}
+.legend i.dash{width:18px;height:0;border-radius:0;border-top:2px dashed var(--ink-3)}
+#topo text{font-family:var(--f-mono);fill:var(--ink-2);font-size:10px}
+#topo .t-title{font-family:var(--f-disp);font-weight:700;font-size:16px;fill:var(--ink);letter-spacing:.08em}
+#topo .t-name{font-family:var(--f-disp);font-weight:600;font-size:13px;fill:var(--ink)}
+#topo .t-sub{font-size:8.5px;fill:var(--ink-3)}
+#topo .t-tiny{font-size:8px;fill:var(--ink-3)}
+#topo .chassis{fill:var(--chassis);stroke:var(--chassis-line);stroke-width:1.5}
+#topo .tray{fill:none;stroke:var(--line);stroke-dasharray:3 4}
+#topo .cmp{cursor:pointer}
+#topo .cmp .body{fill:var(--panel);stroke:var(--ink-3);stroke-width:1.2;transition:stroke .2s,fill .2s}
+#topo .cmp:hover .body,#topo .cmp:focus-visible .body{stroke:var(--accent)}
+#topo .cmp:focus{outline:none}
+#topo .cmp.sel .body{stroke:var(--accent);stroke-width:2.6}
+#topo .st-warn .body{stroke:var(--warn);fill:var(--warn-wash)}
+#topo .st-bad .body{stroke:var(--bad);fill:var(--bad-wash)}
+#topo .st-off .body{stroke-dasharray:4 3;fill:none}
+#topo .st-off text{opacity:.45}
+#topo .led{fill:var(--ok)}
+#topo .st-warn .led{fill:var(--warn);animation:blink 1.1s steps(2) infinite}
+#topo .st-bad .led{fill:var(--bad);animation:blink .55s steps(2) infinite}
+#topo .st-off .led{fill:var(--led-off)}
+#topo .uid{fill:var(--led-off)}
+#topo .sel .uid{fill:var(--accent)}
+@keyframes blink{50%{opacity:.2}}
+#topo .lnk{fill:none;stroke:var(--lane);stroke-width:2}
+#topo .lnk.flow{stroke:var(--accent);stroke-dasharray:6 6;animation:flow 1.1s linear infinite}
+#topo .lnk.deg{stroke:var(--warn);stroke-dasharray:6 6;animation:flow 2.8s linear infinite}
+#topo .lnk.down{stroke:var(--bad);stroke-dasharray:2 5;animation:none}
+#topo .lnk.idle{stroke:var(--lane);stroke-dasharray:none}
+#topo .lnk.cable{stroke-width:4.5}
+#topo .lnk.thin{stroke-width:1.4}
+#topo .hit{fill:none;stroke:transparent;stroke-width:14;cursor:pointer}
+@keyframes flow{to{stroke-dashoffset:-24}}
+#topo .blade{stroke:var(--ink-3);stroke-width:1.6;transform-box:fill-box;transform-origin:center;animation:spin .8s linear infinite}
+#topo .st-bad .blade{animation:none;stroke:var(--bad)}
+@keyframes spin{to{transform:rotate(360deg)}}
+#topo .dbar{fill:var(--panel-3);stroke:var(--ink-3);stroke-width:.6}
+#topo .dbar.hot{fill:var(--warn);stroke:var(--warn)}
+#topo .port{fill:var(--panel-3);stroke:var(--chassis-line)}
+#topo .stub{stroke:var(--lane);stroke-width:1.2}
+#topo .cmp.sel .lnk.cable{stroke-width:7}
+#topo .meter-bg{fill:var(--panel-3)}
+#topo .meter{fill:var(--ok)}
+#topo .meter.hot{fill:var(--warn)}
+#topo .meter.crit{fill:var(--bad)}
+.insp{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px;display:flex;flex-direction:column;gap:12px;min-width:0;align-self:start}
+.insp .ihead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.insp h3{font-size:1.35rem}
+.statepill{font-family:var(--f-mono);font-size:.64rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;padding:3px 7px;border-radius:3px;white-space:nowrap}
+.sp-ok{background:var(--ok-wash);color:var(--ok)} .sp-warn{background:var(--warn-wash);color:var(--warn)} .sp-bad{background:var(--bad-wash);color:var(--bad)} .sp-off{background:var(--panel-3);color:var(--ink-3)}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 12px;font-size:.88rem;margin:0}
+.kv dt{color:var(--ink-3);font-family:var(--f-mono);font-size:.66rem;letter-spacing:.06em;text-transform:uppercase;padding-top:3px}
+.kv dd{margin:0;font-variant-numeric:tabular-nums;min-width:0;overflow-wrap:anywhere}
+.insp .sub{font-family:var(--f-mono);font-size:.64rem;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3);margin-bottom:-4px}
+.insp ul{margin:0;padding-left:18px;font-size:.88rem;color:var(--ink-2);display:flex;flex-direction:column;gap:3px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-family:var(--f-mono);font-size:.7rem;padding:4px 8px;border:1px solid var(--line);border-radius:3px;background:var(--panel-2);color:var(--ink-2);cursor:pointer;text-align:left;max-width:100%;overflow-wrap:anywhere}
+.chip:hover{border-color:var(--accent);color:var(--accent-deep)}
+.console{margin-top:14px;background:var(--term-bg);border-radius:var(--r);border:1px solid var(--term-line);color:var(--term-fg);overflow:hidden}
+.con-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid var(--term-line);font-family:var(--f-mono);font-size:.7rem;color:var(--term-dim)}
+.con-head label{display:inline-flex;gap:6px;align-items:center;cursor:pointer}
+.con-head button{font-family:var(--f-mono);font-size:.68rem;background:var(--term-chip);border:1px solid var(--term-line);color:var(--term-fg);padding:3px 8px;border-radius:3px;cursor:pointer}
+#conOut{font-family:var(--f-mono);font-size:12.3px;line-height:1.45;padding:10px 12px;height:400px;overflow:auto;white-space:pre;tab-size:4}
+#conOut .c-cmd{color:var(--term-hi)} #conOut .c-dim{color:var(--term-dim)} #conOut .c-ok{color:var(--term-ok)} #conOut .c-bad{color:var(--term-bad)} #conOut .c-warn{color:var(--term-warn)}
+.con-chips{display:flex;gap:6px;overflow-x:auto;padding:8px 12px;border-top:1px solid var(--term-line)}
+.con-chips button{flex:none;font-family:var(--f-mono);font-size:.7rem;background:var(--term-chip);border:1px solid var(--term-line);color:var(--term-fg);padding:4px 8px;border-radius:3px;cursor:pointer}
+.con-chips button:hover,.con-head button:hover{border-color:var(--term-hi);color:var(--term-hi)}
+.con-in{display:flex;align-items:center;gap:8px;padding:9px 12px;border-top:1px solid var(--term-line)}
+.con-in label{font-family:var(--f-mono);font-size:12.5px;color:var(--term-ok);white-space:nowrap}
+#conIn{flex:1;min-width:0;background:transparent;border:0;color:var(--term-fg);font-family:var(--f-mono);font-size:13px;outline:none;caret-color:var(--term-ok)}
+
+/* ---------- cases ---------- */
+.tickets{display:grid;grid-template-columns:repeat(auto-fill,minmax(285px,1fr));gap:12px}
+.tk{display:flex;flex-direction:column;gap:8px;padding:14px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);text-align:left;cursor:pointer;font:inherit;color:inherit}
+.tk:hover{border-color:var(--accent)}
+.tk-top{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.tk .id{font-family:var(--f-mono);font-size:.7rem;color:var(--ink-3);letter-spacing:.06em}
+.tk h4{font-size:1.12rem;line-height:1.2}
+.tk p{font-size:.87rem;color:var(--ink-2)}
+.tk .foot{display:flex;justify-content:space-between;align-items:center;margin-top:auto;padding-top:4px;font-family:var(--f-mono);font-size:.66rem;color:var(--ink-3)}
+.tk .solved{color:var(--ok);letter-spacing:.08em;text-transform:uppercase;font-weight:600}
+.tk.done{background:var(--panel-2)}
+.filters{display:flex;gap:6px;flex-wrap:wrap}
+.filters button{font-family:var(--f-mono);font-size:.7rem;font-weight:600;letter-spacing:.06em;padding:5px 10px;border:1px solid var(--line);background:var(--panel);border-radius:3px;cursor:pointer;color:var(--ink-2)}
+.filters button[aria-pressed="true"]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+
+/* ---------- levels ---------- */
+.lvltabs{display:flex;gap:8px;flex-wrap:wrap}
+.lvltabs button{font-family:var(--f-disp);font-weight:700;font-size:1.15rem;letter-spacing:.04em;padding:7px 18px;border:1px solid var(--line);background:var(--panel);border-radius:var(--r);cursor:pointer;color:var(--ink-2)}
+.lvltabs button[aria-selected="true"]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.lvl-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:18px;margin-top:16px}
+@media (max-width:920px){.lvl-grid{grid-template-columns:minmax(0,1fr)}}
+.lvl-info{display:flex;flex-direction:column;gap:12px}
+.lvl-info ul{margin:0;padding-left:20px;color:var(--ink-2);display:flex;flex-direction:column;gap:4px;font-size:.92rem}
+.pipe{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);overflow:hidden}
+.stg{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line-soft)}
+.stg:last-child{border-bottom:0}
+.stg .n{font-family:var(--f-mono);font-size:.7rem;color:var(--ink-3)}
+.stg .nm{font-weight:600;font-size:.95rem}
+.stg .ds{font-size:.8rem;color:var(--ink-3);line-height:1.35}
+.stg .res{font-family:var(--f-mono);font-size:.66rem;font-weight:600;letter-spacing:.08em;padding:3px 7px;border-radius:3px;background:var(--panel-3);color:var(--ink-3);min-width:64px;text-align:center}
+.stg .bar{grid-column:2/4;height:3px;background:var(--panel-3);border-radius:2px;overflow:hidden}
+.stg .bar i{display:block;height:100%;width:0;background:var(--accent)}
+.stg.run .res{background:var(--accent-wash);color:var(--accent-deep)}
+.stg.pass .res{background:var(--ok-wash);color:var(--ok)}
+.stg.pass .bar i{background:var(--ok)}
+.stg.fail{background:var(--bad-wash)}
+.stg.fail .res{background:var(--bad);color:#fff}
+.stg.fail .bar i{background:var(--bad)}
+.logbox{font-family:var(--f-mono);font-size:12px;line-height:1.5;background:var(--term-bg);color:var(--term-fg);padding:10px 12px;border-radius:var(--r);white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* ---------- drill & exam ---------- */
+.drill-top{display:flex;gap:22px;flex-wrap:wrap;align-items:flex-end}
+.stat{display:flex;flex-direction:column;gap:3px}
+.stat small{font-family:var(--f-mono);font-size:.62rem;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3)}
+.big{font-family:var(--f-disp);font-weight:700;font-size:2.3rem;line-height:1;font-variant-numeric:tabular-nums}
+.qcard{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:18px;display:flex;flex-direction:column;gap:12px;max-width:820px}
+.qtext{font-size:1.1rem;font-weight:500;line-height:1.4}
+.timer{height:5px;background:var(--panel-3);border-radius:3px;overflow:hidden;max-width:820px}
+.timer i{display:block;height:100%;background:var(--accent);width:100%;transition:width .25s linear}
+.exam-q{padding:16px 0;border-bottom:1px solid var(--line-soft);display:flex;flex-direction:column;gap:9px;max-width:820px}
+.exam-q .qn{font-family:var(--f-mono);font-size:.68rem;color:var(--ink-3);letter-spacing:.08em}
+.why{font-size:.88rem;color:var(--ink-2);padding:8px 10px;background:var(--panel-2);border-radius:var(--r)}
+.foot-note{margin-top:46px;font-size:.8rem;color:var(--ink-3);max-width:90ch}
+</style>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <div class="brand"><span class="mark">SVC</span><h1>JBOG Diag Bench</h1></div>
+    <nav class="rail" role="tablist" aria-label="Sections">
+      <button role="tab" data-view="brief" aria-selected="true">Brief</button>
+      <button role="tab" data-view="learn">Learn</button>
+      <button role="tab" data-view="bench">Live bench</button>
+      <button role="tab" data-view="cases">Cases</button>
+      <button role="tab" data-view="levels">L10 · L11 · L12</button>
+      <button role="tab" data-view="drill">Drill</button>
+      <button role="tab" data-view="exam">Exam</button>
+    </nav>
+    <div class="xpchip" title="Experience points earned on this device">
+      <span class="rk" id="rkName">Bench Trainee</span>
+      <div class="xpbar"><i id="xpFill"></i></div>
+      <span class="xp" id="xpText">0 XP</span>
+    </div>
+    <button class="themebtn" id="themebtn" type="button" aria-label="Switch colour theme">THEME</button>
+  </div>
+</header>
+
+<main class="shell">
+
+<!-- ============ BRIEF ============ -->
+<section class="view on" id="v-brief" aria-label="Brief">
+  <div class="hero">
+    <div>
+      <span class="eyebrow">Server diagnostic technician · offline debug · L10 / L11 / L12</span>
+      <h2>Find the failing part in a 16-GPU JBOG and its head node. Prove it, fix it once.</h2>
+      <p class="lede">This bench simulates one GPU server built from two chassis: a head node with the CPUs, memory and OS, and a JBOG (just a bunch of GPUs) with four PCIe switches, sixteen GPUs and four 400G NICs. You learn the parts, read real-format tool output in a live console, work incident tickets, and run the L10, L11 and L12 test flows that catch these faults in the factory and the data center.</p>
+      <div class="row">
+        <button class="btn primary" type="button" data-go="bench">Open the live bench</button>
+        <button class="btn" type="button" data-go="learn">Start with module 1</button>
+        <button class="btn" type="button" data-go="cases">Take a ticket</button>
+      </div>
+    </div>
+    <div class="specs" aria-label="System on the bench">
+      <div><b>1</b><span>head node · 2 CPUs, 16 DIMMs, BMC</span></div>
+      <div><b>4</b><span>PCIe Gen5 x16 cables, HIC to JBOG</span></div>
+      <div><b>4</b><span>PCIe switches, one per tray</span></div>
+      <div><b>16</b><span>GPUs, 4 per tray, NVLink-bridged</span></div>
+      <div><b>4</b><span>400G RDMA NICs behind the switches</span></div>
+      <div><b>2</b><span>management controllers: BMC + CMC</span></div>
+    </div>
+  </div>
+
+  <div class="sec">
+    <div>
+      <span class="eyebrow">Training path · do it in this order</span>
+      <h3>Six stops from first day to sign-off</h3>
+    </div>
+    <div class="path" id="pathSteps">
+      <button class="step" type="button" data-go="learn"><span class="no">STOP 1</span><b>Learn</b><span>Seven short modules: anatomy, PCIe, GPU health, BMC, method, test levels, command card.</span><span class="st" data-st="learn">0 / 12 checks</span></button>
+      <button class="step" type="button" data-go="bench"><span class="no">STOP 2</span><b>Live bench</b><span>Click every part. Inject a fault, watch the topology change, read the console.</span><span class="st" data-st="bench">Sandbox</span></button>
+      <button class="step" type="button" data-go="cases"><span class="no">STOP 3</span><b>Cases</b><span>Thirteen tickets. Find the root cause and the right first action.</span><span class="st" data-st="cases">0 / 13 solved</span></button>
+      <button class="step" type="button" data-go="levels"><span class="no">STOP 4</span><b>L10 · L11 · L12</b><span>Run each test flow, catch the hidden failure, debug it on the bench.</span><span class="st" data-st="levels">0 / 3 levels</span></button>
+      <button class="step" type="button" data-go="drill"><span class="no">STOP 5</span><b>Drill</b><span>60-second rounds on Xids, lspci, IPMI and method.</span><span class="st" data-st="drill">Best 0</span></button>
+      <button class="step" type="button" data-go="exam"><span class="no">STOP 6</span><b>Exam</b><span>Twenty questions. Pass at 80% to sign off.</span><span class="st" data-st="exam">Not taken</span></button>
+    </div>
+  </div>
+
+  <div class="sec">
+    <div>
+      <span class="eyebrow">Integration levels</span>
+      <h3>Where L10, L11 and L12 sit on the build ladder</h3>
+      <p class="lede small" style="margin-top:6px">Common ODM usage. Boundaries between L1 and L9 vary most between manufacturers; L10 to L12 are the levels a diagnostic technician owns.</p>
+    </div>
+    <div class="ladder">
+      <div class="rung"><b>L1</b><span>Parts</span></div>
+      <div class="rung"><b>L2</b><span>Components</span></div>
+      <div class="rung"><b>L3</b><span>Sub-assembly</span></div>
+      <div class="rung"><b>L4</b><span>Sub-assembly</span></div>
+      <div class="rung"><b>L5</b><span>Chassis, metal</span></div>
+      <div class="rung"><b>L6</b><span>Board / PCBA tested</span></div>
+      <div class="rung"><b>L7</b><span>Barebone</span></div>
+      <div class="rung"><b>L8</b><span>Barebone + cooling, power</span></div>
+      <div class="rung"><b>L9</b><span>CPU, memory, storage fitted</span></div>
+      <div class="rung hot"><b>L10</b><span>Full system with OS, system test</span></div>
+      <div class="rung hot L11"><b>L11</b><span>Rack integration and test</span></div>
+      <div class="rung hot L12"><b>L12</b><span>Multi-rack cluster acceptance</span></div>
+    </div>
+  </div>
+
+  <div class="sec">
+    <div>
+      <span class="eyebrow">Ranks · XP is saved in this browser</span>
+      <h3>Earn XP from checks, cases, test runs, drills and the exam</h3>
+    </div>
+    <div class="ranks" id="rankCards"></div>
+  </div>
+</section>
+
+<!-- ============ LEARN ============ -->
+<section class="view" id="v-learn" aria-label="Learn">
+  <div class="vhead"><div><span class="eyebrow">Seven modules · two checks each</span><h2>Learn the system before you touch it</h2></div></div>
+  <div class="learn">
+    <nav class="modlist" id="modlist" aria-label="Modules">
+      <button type="button" data-mod="m1" aria-selected="true"><span class="k">M1</span>System anatomy<span class="ck" data-ck="m1"></span></button>
+      <button type="button" data-mod="m2"><span class="k">M2</span>PCIe for technicians<span class="ck" data-ck="m2"></span></button>
+      <button type="button" data-mod="m3"><span class="k">M3</span>GPU health and Xids<span class="ck" data-ck="m3"></span></button>
+      <button type="button" data-mod="m4"><span class="k">M4</span>BMC, CMC, IPMI, Redfish<span class="ck" data-ck="m4"></span></button>
+      <button type="button" data-mod="m5"><span class="k">M5</span>Offline debug method<span class="ck" data-ck="m5"></span></button>
+      <button type="button" data-mod="m6"><span class="k">M6</span>L10, L11, L12 testing<span class="ck" data-ck="m6"></span></button>
+      <button type="button" data-mod="m7"><span class="k">M7</span>Command card</button>
+    </nav>
+    <div id="modpane">
+
+<article class="mod" id="m1">
+  <span class="eyebrow">Module 1</span>
+  <h3 style="margin-top:0">System anatomy: two chassis, one server</h3>
+  <p>The <b>head node</b> owns the CPUs, memory, boot disk and operating system. The <b>JBOG</b> has no CPU. It holds four trays; each tray has a PCIe switch, four GPUs, an NVLink bridge across those four GPUs and one 400G NIC. The JBOG hangs off the head node's PCIe root ports through four external x16 cables, so to the OS every GPU looks like a local device.</p>
+  <h3>The data path for one tray</h3>
+  <div class="flow"><span>CPU root port</span><i>→</i><span>HIC (retimer card)</span><i>→</i><span>x16 Gen5 cable</span><i>→</i><span>JBOG rear port</span><i>→</i><span>PSW upstream port</span><i>→</i><span>PSW downstream ports</span><i>→</i><span>4 GPUs + 1 NIC</span></div>
+  <p>HIC0 and HIC1 hang off CPU0, HIC2 and HIC3 off CPU1. That matters: GPUs in trays 0 and 1 are local to NUMA node 0, trays 2 and 3 to NUMA node 1. Every part on that path is shared by the parts below it. When several devices fail together, look at what they share. When one device fails alone, look at what belongs to it alone.</p>
+  <h3>Field-replaceable units</h3>
+  <div class="tblwrap"><table class="tbl">
+    <thead><tr><th>FRU</th><th>Where</th><th>Typical symptom when bad</th></tr></thead>
+    <tbody>
+      <tr><td>GPU module</td><td>JBOG tray slot</td><td>Xid 79, ECC and row-remap events, thermal throttle, missing from nvidia-smi</td></tr>
+      <tr><td>NVLink bridge</td><td>Across the 4 GPUs of a tray</td><td>Xid 74, links inactive, NV2 drops to NV1 in <code>topo -m</code></td></tr>
+      <tr><td>PCIe switch (PSW)</td><td>JBOG tray</td><td>All five devices of the tray missing or erroring together</td></tr>
+      <tr><td>Host interface card (HIC)</td><td>Head node PCIe slot</td><td>Root port link down or narrow, and the fault stays with the slot when cables are swapped</td></tr>
+      <tr><td>x16 cable</td><td>Between the chassis</td><td>Width x8 or x4, link down, floods of correctable AER errors</td></tr>
+      <tr><td>400G NIC</td><td>JBOG tray</td><td>Port down, low RDMA bandwidth, wrong neighbour in LLDP</td></tr>
+      <tr><td>DIMM</td><td>Head node, 8 per CPU</td><td>EDAC correctable or uncorrectable errors, SEL memory events</td></tr>
+      <tr><td>Fan module</td><td>Both chassis</td><td>0 RPM or low RPM, nearby GPUs hot and throttling</td></tr>
+      <tr><td>PSU</td><td>Head node 1+1, JBOG 4+2</td><td>Redundancy lost, AC lost, output fault</td></tr>
+      <tr><td>BMC / CMC</td><td>One in each chassis</td><td>No sensors, SEL or remote power control</td></tr>
+    </tbody></table></div>
+  <h3>Two management controllers</h3>
+  <p>The head node <b>BMC</b> and the JBOG <b>chassis management controller (CMC)</b> each keep their own event log, sensors and FRU data. A JBOG fan, PSU or cable-presence event appears only in the CMC log. A technician who reads only the head node BMC will miss half the evidence.</p>
+  <h3>Cooling rule on this bench</h3>
+  <p>Air flows front to back. Each tray has two fan modules: <code>FAN(2n)</code> cools GPUs 4n and 4n+1, <code>FAN(2n+1)</code> cools GPUs 4n+2 and 4n+3. Two hot neighbours under load usually means the fan in front of them, a missing blank or a blocked inlet, not two bad GPUs.</p>
+  <div class="check" data-check="m1a"></div>
+  <div class="check" data-check="m1b"></div>
+</article>
+
+<article class="mod" id="m2" hidden>
+  <span class="eyebrow">Module 2</span>
+  <h3 style="margin-top:0">PCIe for technicians</h3>
+  <p>Every PCIe device has an address written <b>bus:device.function</b>, for example <code>35:00.0</code>, with an optional domain prefix <code>0000:</code>. On this bench each tray has a fixed address map, shown below. Learn it the way you learn slot numbers.</p>
+  <div class="tblwrap"><table class="tbl">
+    <thead><tr><th>Tray</th><th>Root port (HIC)</th><th>PSW upstream</th><th>PSW downstream</th><th>GPUs</th><th>NIC</th></tr></thead>
+    <tbody>
+      <tr><td>0 · CPU0</td><td class="nw">0f:01.0</td><td class="nw">10:00.0</td><td class="nw">11:00.0–11:04.0</td><td class="nw">GPU0–3 → 12–15:00.0</td><td class="nw">16:00.0</td></tr>
+      <tr><td>1 · CPU0</td><td class="nw">2f:01.0</td><td class="nw">30:00.0</td><td class="nw">31:00.0–31:04.0</td><td class="nw">GPU4–7 → 32–35:00.0</td><td class="nw">36:00.0</td></tr>
+      <tr><td>2 · CPU1</td><td class="nw">8f:01.0</td><td class="nw">90:00.0</td><td class="nw">91:00.0–91:04.0</td><td class="nw">GPU8–11 → 92–95:00.0</td><td class="nw">96:00.0</td></tr>
+      <tr><td>3 · CPU1</td><td class="nw">af:01.0</td><td class="nw">b0:00.0</td><td class="nw">b1:00.0–b1:04.0</td><td class="nw">GPU12–15 → b2–b5:00.0</td><td class="nw">b6:00.0</td></tr>
+    </tbody></table></div>
+  <h3>Link training</h3>
+  <p>At power-on both ends of a link agree on the fastest common speed and the widest width that works. A damaged lane or a half-seated connector gives a narrower link (x8, x4). Poor signal quality gives a slower one. The link still works, so nothing crashes; it is just slower. You only find it by checking.</p>
+  <div class="tblwrap"><table class="tbl">
+    <thead><tr><th>Generation</th><th>Per-lane rate</th><th>x16, one direction (approx.)</th></tr></thead>
+    <tbody>
+      <tr><td>Gen1</td><td>2.5 GT/s</td><td>4 GB/s</td></tr>
+      <tr><td>Gen3</td><td>8 GT/s</td><td>15.8 GB/s</td></tr>
+      <tr><td>Gen4</td><td>16 GT/s</td><td>31.5 GB/s</td></tr>
+      <tr><td>Gen5</td><td>32 GT/s</td><td>63 GB/s</td></tr>
+    </tbody></table></div>
+  <h3>Read LnkCap against LnkSta</h3>
+  <pre class="snip">$ lspci -vvv -s 2f:01.0 | grep -E "LnkCap|LnkSta"
+		LnkCap:	Port #1, Speed 32GT/s, Width x16, ASPM not supported
+		LnkSta:	Speed 32GT/s, <span class="hl">Width x8 (downgraded)</span>, TrErr- Train- SlotClk+ DLActive+</pre>
+  <p><b>LnkCap</b> is what the port can do; <b>LnkSta</b> is what it trained to. <code>(downgraded)</code> marks a mismatch. <code>DLActive-</code> on a root port means no data link trained behind it at all.</p>
+  <ul>
+    <li><b>Check every hop.</b> A GPU at x16 only proves the GPU-to-switch link. The cable sits between the HIC root port and the switch upstream port, so check those two.</li>
+    <li><b>Check under load.</b> Idle GPUs drop their link to 2.5 GT/s to save power. Gen1 at idle is normal; Gen1 under load is a fault.</li>
+    <li><b>Read the boot log.</b> The kernel prints <code>available PCIe bandwidth, limited by …</code> when a link trains below its capability.</li>
+  </ul>
+  <h3>AER: the PCIe error classes</h3>
+  <div class="tblwrap"><table class="tbl">
+    <thead><tr><th>Class</th><th>Examples</th><th>What it tells you</th></tr></thead>
+    <tbody>
+      <tr><td>Correctable</td><td>RxErr, BadTLP, BadDLLP, Rollover, Timeout</td><td>Hardware retried and recovered. A trickle is normal; a steady flood on one link points at signal integrity: cable, connector, retimer.</td></tr>
+      <tr><td>Uncorrectable, non-fatal</td><td>Completion timeout, Unsupported request, Poisoned TLP</td><td>A transaction was lost. The device may keep working; the driver usually logs it.</td></tr>
+      <tr><td>Uncorrectable, fatal</td><td>Surprise Down (SDES), DLP, Malformed TLP</td><td>The link is unreliable or gone. SDES on a downstream port means the device below it dropped off.</td></tr>
+    </tbody></table></div>
+  <h3>ACS on GPU servers</h3>
+  <p>Access Control Services on switch downstream ports can redirect peer-to-peer traffic up to the CPU root complex. Virtual machines need that for isolation. On bare-metal GPU nodes it is normally turned off (<code>ReqRedir- CmpltRedir-</code> in <code>ACSCtl</code>), otherwise GPU-to-NIC GPUDirect RDMA bandwidth collapses. A BIOS reset to defaults can quietly turn it back on.</p>
+  <div class="note warn">Reseating PCIe cables on a running system can crash the host. Power the system down per your SOP, reseat, power up, then recheck. Use <code>echo 1 &gt; /sys/bus/pci/rescan</code> only where hot-plug is supported.</div>
+  <div class="check" data-check="m2a"></div>
+  <div class="check" data-check="m2b"></div>
+</article>
+
+<article class="mod" id="m3" hidden>
+  <span class="eyebrow">Module 3</span>
+  <h3 style="margin-top:0">GPU health and Xid errors</h3>
+  <p><b>The nvidia-smi index is not a slot number.</b> When a GPU disappears the remaining GPUs are renumbered, so "GPU 8" can be a different physical module after a failure. Always record the <b>Bus-Id</b> and <b>serial number</b>, and map Bus-Id to slot with the address table in module 2.</p>
+  <h3>Xid codes you must know</h3>
+  <div class="tblwrap"><table class="tbl">
+    <thead><tr><th>Xid</th><th>Meaning</th><th>First suspicion</th></tr></thead>
+    <tbody>
+      <tr><td>13</td><td>Graphics engine exception</td><td>Application (bad kernel, out-of-range address). Hardware only if it repeats under diagnostic workloads.</td></tr>
+      <tr><td>31</td><td>GPU memory page fault (MMU)</td><td>Application or driver</td></tr>
+      <tr><td>43</td><td>GPU stopped processing</td><td>Application; usually follows a user error</td></tr>
+      <tr><td>45</td><td>Preemptive cleanup</td><td>Side effect of an earlier error or a killed process. Look at what came before it.</td></tr>
+      <tr><td>48</td><td>Double-bit ECC error</td><td>GPU memory. Check row remapping.</td></tr>
+      <tr><td>63</td><td>Row remap or page retirement recorded</td><td>Reset the GPU to apply it, then monitor</td></tr>
+      <tr><td>64</td><td>Row remap or page retirement failure</td><td>Hardware. RMA candidate.</td></tr>
+      <tr><td>74</td><td>NVLink error</td><td>Bridge seating, then bridge, then GPU</td></tr>
+      <tr><td>79</td><td>GPU has fallen off the bus</td><td>Power, seating, PCIe link, then the GPU</td></tr>
+      <tr><td>92</td><td>High single-bit ECC rate</td><td>Memory degrading. Run diagnostics, watch the trend.</td></tr>
+      <tr><td>94</td><td>Contained ECC error</td><td>Only the affected application is stopped. Reset the GPU when idle.</td></tr>
+      <tr><td>95</td><td>Uncontained ECC error</td><td>Every application on that GPU is affected. GPU reset required.</td></tr>
+      <tr><td>119 / 120</td><td>GSP timeout / GSP error</td><td>Firmware or driver. Collect logs, reset, update per SOP.</td></tr>
+    </tbody></table></div>
+  <h3>ECC and row remapping</h3>
+  <div class="flow"><span>Uncorrectable error</span><i>→</i><span>Row marked: Pending Yes</span><i>→</i><span>GPU reset or reboot</span><i>→</i><span>Remap applied: Pending No</span><i>→</i><span>Rerun diag</span></div>
+  <p>If <code>Remapping Failure Occurred: Yes</code> appears, or the GPU has no spare rows left, the GPU is an RMA candidate. Never turn ECC off to make a test pass.</p>
+  <h3>Clocks event reasons (throttling)</h3>
+  <ul>
+    <li><b>Idle</b>: nothing to do. Normal.</li>
+    <li><b>SW Power Cap</b>: the GPU reached its power limit. Normal under heavy load.</li>
+    <li><b>HW Slowdown / HW Thermal Slowdown</b>: the GPU protects itself from heat. Check fans, airflow, blanks and inlet temperature.</li>
+    <li><b>HW Power Brake Slowdown</b>: an external power-brake signal, usually from a PSU or power event.</li>
+    <li><b>SW Thermal Slowdown</b>: the driver lowers clocks as the temperature nears its limit.</li>
+  </ul>
+  <h3>DCGM diagnostic levels</h3>
+  <div class="tblwrap"><table class="tbl">
+    <thead><tr><th>Level</th><th>Adds</th><th>Run time (approx.)</th></tr></thead>
+    <tbody>
+      <tr><td><code>-r 1</code></td><td>Deployment and software checks, pending row remaps</td><td>Seconds</td></tr>
+      <tr><td><code>-r 2</code></td><td>+ PCIe bandwidth, GPU memory</td><td>About 2 minutes</td></tr>
+      <tr><td><code>-r 3</code></td><td>+ targeted stress, targeted power, memory bandwidth, diagnostic</td><td>About 30 minutes</td></tr>
+      <tr><td><code>-r 4</code></td><td>+ extended memory test and pulse test</td><td>1 to 2 hours</td></tr>
+    </tbody></table></div>
+  <div class="check" data-check="m3a"></div>
+  <div class="check" data-check="m3b"></div>
+</article>
+
+<article class="mod" id="m4" hidden>
+  <span class="eyebrow">Module 4</span>
+  <h3 style="margin-top:0">BMC, CMC, IPMI and Redfish</h3>
+  <p><b>In-band</b> means from the running OS (<code>ipmitool sel elist</code> through the local driver). <b>Out-of-band</b> means over the management network (<code>ipmitool -I lanplus -H &lt;controller&gt; -U &lt;user&gt; -P &lt;pass&gt; …</code>). Out-of-band still works when the OS is hung or the host is powered off, because the controllers run on standby power.</p>
+  <h3>What each IPMI command gives you</h3>
+  <div class="tblwrap"><table class="tbl">
+    <thead><tr><th>Command</th><th>Use it for</th></tr></thead>
+    <tbody>
+      <tr><td><code>sel elist</code></td><td>System event log with sensor names. Read and save it before anyone clears it: <code>sel save &lt;file&gt;</code>.</td></tr>
+      <tr><td><code>sdr</code> / <code>sdr type Fan</code></td><td>Sensor readings with status: <code>ok</code>, <code>nc</code> (non-critical), <code>cr</code> (critical), <code>ns</code> (no reading).</td></tr>
+      <tr><td><code>sensor</code></td><td>Readings with every threshold: lnr, lcr, lnc, unc, ucr, unr (lower/upper non-recoverable, critical, non-critical).</td></tr>
+      <tr><td><code>fru print</code></td><td>Serial and part numbers. Record them before and after every swap.</td></tr>
+      <tr><td><code>chassis status</code></td><td>Power state, power faults, cooling/fan fault flag.</td></tr>
+      <tr><td><code>chassis power cycle</code></td><td>DC cycle: the host restarts, the controller and standby power stay up.</td></tr>
+      <tr><td><code>mc info</code></td><td>Controller firmware revision, for the firmware baseline check.</td></tr>
+    </tbody></table></div>
+  <p><b>AC cycle versus DC cycle.</b> A DC cycle restarts the host through the controller. An AC cycle removes input power, so the BMC, CMC, CPLDs and standby rails restart too. Some stuck states only clear with an AC cycle, and some faults only show after one, which is why L10 runs both.</p>
+  <h3>Redfish</h3>
+  <p>The same data over HTTPS as JSON. Resource IDs differ by vendor; the shape is standard:</p>
+  <pre class="snip">GET /redfish/v1/Systems/&lt;id&gt;                          power state, health, BIOS version
+GET /redfish/v1/Chassis/&lt;id&gt;/ThermalSubsystem          fans and temperatures (older: /Thermal)
+GET /redfish/v1/Chassis/&lt;id&gt;/PowerSubsystem            PSUs (older: /Power)
+GET /redfish/v1/Managers/&lt;id&gt;/LogServices/&lt;log&gt;/Entries   event log</pre>
+  <div class="note">On this bench the head node BMC answers as <code>hn01-bmc</code> and the JBOG CMC as <code>jb01-cmc</code>. A plain <code>ipmitool</code> command in the console reads the head node; add <code>-H jb01-cmc</code> to read the JBOG.</div>
+  <div class="check" data-check="m4a"></div>
+  <div class="check" data-check="m4b"></div>
+</article>
+
+<article class="mod" id="m5" hidden>
+  <span class="eyebrow">Module 5</span>
+  <h3 style="margin-top:0">Offline debug method</h3>
+  <p>Offline debug means the system is out of production, on the bench or in the rack under a repair ticket, and you own it until it passes again. The loop below is in order; skipping a step is how good parts get scrapped and bad parts go back to customers.</p>
+  <ol>
+    <li><b>Read and reproduce.</b> Read the ticket, the test log and the last good state. Reproduce the failure with the same test before you change anything.</li>
+    <li><b>Capture evidence.</b> SEL from both controllers, <code>dmesg</code>, <code>nvidia-smi -q</code>, <code>lspci -vvv</code>, FRU serials. Never clear a log you have not saved.</li>
+    <li><b>Make it safe.</b> ESD strap on. Follow the power-down rules for the part; remove AC for anything that is not hot-swap. Wait for standby LEDs to go out.</li>
+    <li><b>Inspect.</b> Cable latches, bent pins, burnt or discoloured contacts, debris, missing air blanks or baffles, damaged lanes on cable ends.</li>
+    <li><b>Isolate.</b> Split the path in half, use known-good parts (KGP), change one thing at a time. Ask one question each time: does the fault follow the part, or stay with the position?</li>
+    <li><b>Repair.</b> Replace only the part you proved bad. Record old and new serial numbers.</li>
+    <li><b>Verify.</b> Rerun the test that failed, then the regression for the level. Error counters must stay flat.</li>
+    <li><b>Close.</b> Write the root cause, the evidence and the actions. Tag the failed part for RMA with its failure description.</li>
+  </ol>
+  <h3>Swap logic</h3>
+  <div class="tblwrap"><table class="tbl">
+    <thead><tr><th>After swapping A and B</th><th>Conclusion</th><th>Next</th></tr></thead>
+    <tbody>
+      <tr><td>Fault follows the part</td><td>The part is bad</td><td>Replace it, RMA with evidence</td></tr>
+      <tr><td>Fault stays at the position</td><td>Slot, cable, board, socket or firmware of that position</td><td>Swap the next shared part on that path</td></tr>
+      <tr><td>Fault disappears</td><td>Seating or contamination; possibly intermittent</td><td>Log as NFF with what you touched, run extended test</td></tr>
+    </tbody></table></div>
+  <h3>Rules that save you</h3>
+  <ul>
+    <li>Cheap and reversible first: reseat before replace, check the AC feed before the PSU, check the config before the hardware.</li>
+    <li>One change per test run. Two changes at once teach you nothing.</li>
+    <li>No fault found (NFF) is a result, not a closure. A second NFF on the same position escalates to replacing that position's parts.</li>
+    <li>Software errors are not hardware failures. A clean DCGM level 3 run is evidence; use it before asking for an RMA.</li>
+  </ul>
+  <div class="check" data-check="m5a"></div>
+  <div class="check" data-check="m5b"></div>
+</article>
+
+<article class="mod" id="m6" hidden>
+  <span class="eyebrow">Module 6</span>
+  <h3 style="margin-top:0">L10, L11 and L12 testing</h3>
+  <p>Each level builds on the one before and catches a different class of fault. A fault caught at L10 costs a part and an hour. The same fault found at L12 can hold up a whole cluster. Exact test lists, limits and durations come from your site's test plan; the structure below is common across manufacturers.</p>
+  <div class="tblwrap"><table class="tbl">
+    <thead><tr><th></th><th>L10 · System</th><th>L11 · Rack</th><th>L12 · Cluster</th></tr></thead>
+    <tbody>
+      <tr><td>Scope</td><td>One complete server (here: head node + JBOG) with firmware and test OS</td><td>A full rack: servers, ToR / leaf switches, PDUs, cabling</td><td>Many racks as one system: spine fabric, storage, scheduler</td></tr>
+      <tr><td>Entry</td><td>Boards passed L6; system assembled (L7–L9)</td><td>Every node passed L10</td><td>Every rack passed L11</td></tr>
+      <tr><td>Main tests</td><td>BOM compare, firmware baseline, PCIe audit, CPU / memory stress, GPU diag and burn-in, thermal and PSU redundancy, AC / DC cycles</td><td>Build QC, power sequencing and PDU balance, cable map vs plan, firmware and config consistency, rack-wide stress, intra-rack NCCL / RDMA</td><td>Fabric bring-up and BER, software stack consistency, cross-rack NCCL vs baseline, 24–72 h burn-in, HPL or training throughput</td></tr>
+      <tr><td>Typical faults</td><td>Dead or marginal parts, seating, links trained narrow, thermal, bad DIMMs</td><td>Crossed cables, PDU feeds, firmware drift after rework, rack power limits</td><td>Config drift (BIOS, ACS), weak links under long load, ECC events, stragglers</td></tr>
+      <tr><td>Exit</td><td>All tests pass, SEL free of new events, config matches BOM, logs archived</td><td>Cable map 100% match, power within PDU limits, rack snapshot archived</td><td>Performance within the agreed margin, no uncorrectable errors in burn-in, acceptance signed</td></tr>
+    </tbody></table></div>
+  <p>Open the <b>L10 · L11 · L12</b> tab to run each flow. A hidden failure stops the run at the stage that catches it, and you debug it on the live bench.</p>
+  <div class="check" data-check="m6a"></div>
+  <div class="check" data-check="m6b"></div>
+</article>
+
+<article class="mod" id="m7" hidden>
+  <span class="eyebrow">Module 7</span>
+  <h3 style="margin-top:0">Command card</h3>
+  <p>Every command here works in the bench console. Tap a command on the bench to run it.</p>
+  <div class="tblwrap"><table class="tbl">
+    <thead><tr><th>Goal</th><th>Command</th></tr></thead>
+    <tbody>
+      <tr><td>Device count and tree</td><td><code>lspci | grep -i nvidia</code> · <code>lspci -tv</code> · <code>nvidia-smi -L</code></td></tr>
+      <tr><td>One link in detail</td><td><code>lspci -vvv -s 2f:01.0</code> · <code>cat /sys/bus/pci/devices/0000:12:00.0/current_link_width</code></td></tr>
+      <tr><td>GPU link, temp, throttle</td><td><code>nvidia-smi --query-gpu=index,pci.bus_id,pcie.link.gen.current,pcie.link.width.current,temperature.gpu,clocks_event_reasons.active --format=csv</code></td></tr>
+      <tr><td>GPU detail</td><td><code>nvidia-smi -q -i 3 -d ECC,ROW_REMAPPER,PERFORMANCE</code></td></tr>
+      <tr><td>Topology and NVLink</td><td><code>nvidia-smi topo -m</code> · <code>nvidia-smi nvlink -s -i 5</code> · <code>nvidia-smi nvlink -e -i 5</code></td></tr>
+      <tr><td>Kernel errors</td><td><code>dmesg | grep -i xid</code> · <code>dmesg | grep -iE "aer|limited by"</code> · <code>dmesg | grep -i edac</code></td></tr>
+      <tr><td>Head node controller</td><td><code>ipmitool sel elist</code> · <code>ipmitool sdr</code> · <code>ipmitool fru print</code></td></tr>
+      <tr><td>JBOG controller</td><td><code>ipmitool -H jb01-cmc sel elist</code> · <code>ipmitool -H jb01-cmc sdr type Fan</code></td></tr>
+      <tr><td>Memory</td><td><code>edac-util -v</code> · <code>ras-mc-ctl --errors</code></td></tr>
+      <tr><td>Diagnostics and load</td><td><code>dcgmi diag -r 2</code> · <code>dcgmi diag -r 3</code> · <code>gpu_burn 60</code></td></tr>
+      <tr><td>Fabric and bandwidth</td><td><code>all_reduce_perf -b 1G -e 8G -f 2 -g 16</code> · <code>ib_write_bw -d nic0 --use_cuda=0</code> · <code>lldpctl</code></td></tr>
+      <tr><td>Recovery</td><td><code>nvidia-smi -r -i 3</code> (reset one idle GPU)</td></tr>
+    </tbody></table></div>
+  <div class="note">Console output follows the real tools' formats, trimmed for the bench. Model names, serials and firmware versions are made up. Always use your site SOP and the vendor documentation for limits.</div>
+</article>
+
+    </div>
+  </div>
+</section>
+
+<!-- ============ LIVE BENCH ============ -->
+<section class="view" id="v-bench" aria-label="Live bench">
+  <div class="vhead"><div><span class="eyebrow">Live topology · HN-01 + JB-01</span><h2>Live bench</h2><p class="lede">Click any part to inspect it, including the cables and links. Inject a fault to see what it looks like, or take a mystery fault and diagnose it from the console.</p></div></div>
+  <div class="benchbar">
+    <div class="row"><span class="modepill" id="modePill">Sandbox · healthy</span><span class="small muted" id="modeNote">All 16 GPUs enumerated</span></div>
+    <div class="row">
+      <label class="small muted" for="faultSel">Inject</label>
+      <select id="faultSel"></select>
+      <button class="btn sm" id="btnMystery" type="button">Mystery fault</button>
+      <button class="btn sm" id="btnClear" type="button">Restore healthy</button>
+    </div>
+  </div>
+  <div class="casepanel" id="casePanel" hidden>
+    <div class="casehead"><span class="ticket-id" id="cTid">INC</span><span class="tag L10" id="cLvl">L10</span><span class="small muted" id="cMeta"></span></div>
+    <div class="casebody">
+      <div class="stack" style="gap:10px">
+        <h3 id="cSym"></h3>
+        <p class="ticket-text" id="cTicket"></p>
+        <div class="row"><button class="btn sm" id="btnHint" type="button">Show a hint (−20 XP)</button><button class="btn sm" id="btnAbandon" type="button">Leave case</button></div>
+        <div class="fb info" id="cHint" hidden></div>
+      </div>
+      <div class="stack" style="gap:12px">
+        <div class="qgroup"><h4>1 · Where is the fault?</h4><div class="opts" id="q1"></div></div>
+        <div class="qgroup"><h4>2 · What do you do first?</h4><div class="opts" id="q2"></div></div>
+        <div class="row"><button class="btn primary" id="btnDecide" type="button">Submit diagnosis</button></div>
+        <div id="decideOut"></div>
+      </div>
+    </div>
+  </div>
+  <div class="bench-grid">
+    <div class="topo-wrap">
+      <div class="topo-scroll"><svg id="topo" viewBox="0 0 1000 680" role="group" aria-label="Topology of head node HN-01 and JBOG JB-01"></svg></div>
+      <div class="legend">
+        <span><i class="ok"></i>Healthy</span><span><i class="warn"></i>Warning</span><span><i class="bad"></i>Fault</span><span><i class="off"></i>Not seen by host</span><span><i class="uid"></i>Selected (UID)</span><span><i class="dash"></i>Moving dashes: link carrying traffic</span>
+      </div>
+    </div>
+    <aside class="insp" id="insp" aria-live="polite"></aside>
+  </div>
+  <div class="console">
+    <div class="con-head"><span>root@hn-01 · diag image · simulated</span><span class="row" style="gap:10px"><label><input type="checkbox" id="coach" checked> coach highlights</label><button type="button" id="btnConClear">clear</button></span></div>
+    <div id="conOut" tabindex="0" role="log" aria-label="Console output"></div>
+    <div class="con-chips" id="conChips"></div>
+    <form class="con-in" id="conForm" autocomplete="off"><label for="conIn">[root@hn-01 ~]#</label><input id="conIn" type="text" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="type a command, or help"></form>
+  </div>
+</section>
+
+<!-- ============ CASES ============ -->
+<section class="view" id="v-cases" aria-label="Cases">
+  <div class="vhead">
+    <div><span class="eyebrow">Incident queue</span><h2>Cases</h2><p class="lede">Each ticket loads its fault onto the live bench. Investigate with the console and the inspector, then submit where the fault is and what you do first. A first-try answer without hints earns 60 XP.</p></div>
+    <div class="filters" id="caseFilters"><button type="button" aria-pressed="true" data-f="all">ALL</button><button type="button" aria-pressed="false" data-f="L10">L10</button><button type="button" aria-pressed="false" data-f="L11">L11</button><button type="button" aria-pressed="false" data-f="L12">L12</button></div>
+  </div>
+  <div class="tickets" id="caseList"></div>
+</section>
+
+<!-- ============ LEVELS ============ -->
+<section class="view" id="v-levels" aria-label="L10 L11 L12 testing">
+  <div class="vhead"><div><span class="eyebrow">Test flows</span><h2>L10 · L11 · L12</h2><p class="lede">Run a unit through each level. A clean unit shows the whole flow. A unit with a hidden failure stops at the stage that catches it; read the log, then debug it on the bench.</p></div></div>
+  <div class="lvltabs" id="lvlTabs" role="tablist" aria-label="Test level">
+    <button type="button" role="tab" data-lvl="L10" aria-selected="true">L10</button>
+    <button type="button" role="tab" data-lvl="L11" aria-selected="false">L11</button>
+    <button type="button" role="tab" data-lvl="L12" aria-selected="false">L12</button>
+  </div>
+  <div class="lvl-grid">
+    <div class="lvl-info" id="lvlInfo"></div>
+    <div class="stack" style="gap:12px">
+      <div class="row"><button class="btn primary" id="btnRunFault" type="button">Run with a hidden failure</button><button class="btn" id="btnRunClean" type="button">Run a clean unit</button></div>
+      <div class="pipe" id="pipe"></div>
+      <div id="lvlOut"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ DRILL ============ -->
+<section class="view" id="v-drill" aria-label="Drill">
+  <div class="vhead"><div><span class="eyebrow">60-second rounds</span><h2>Drill</h2><p class="lede">Answer as many as you can in 60 seconds. Each correct answer is worth 5 XP. A wrong answer costs 3 seconds and shows the reason.</p></div></div>
+  <div class="stack">
+    <div class="drill-top">
+      <div class="stat"><small>Time</small><span class="big" id="drTime">60</span></div>
+      <div class="stat"><small>Score</small><span class="big" id="drScore">0</span></div>
+      <div class="stat"><small>Streak</small><span class="big" id="drStreak">0</span></div>
+      <div class="stat"><small>Best</small><span class="big" id="drBest">0</span></div>
+      <button class="btn primary" id="btnDrill" type="button">Start round</button>
+    </div>
+    <div class="timer"><i id="drBar"></i></div>
+    <div class="qcard"><p class="qtext" id="drQ">Press Start round. Questions cover Xid codes, lspci, IPMI, the debug method and the test levels.</p><div class="opts" id="drOpts"></div><div id="drFb"></div></div>
+  </div>
+</section>
+
+<!-- ============ EXAM ============ -->
+<section class="view" id="v-exam" aria-label="Exam">
+  <div class="vhead"><div><span class="eyebrow">Sign-off</span><h2>Exam</h2><p class="lede">Twenty questions drawn from the full bank. The pass mark is 80%. After you submit you see every answer with its reason.</p></div><button class="btn primary" id="btnExam" type="button">Start a new exam</button></div>
+  <div id="examBox"></div>
+  <div id="examRes"></div>
+</section>
+
+<p class="foot-note">Simulated system for training. Tool output follows the real formats of lspci, nvidia-smi, dcgmi, ipmitool and the kernel log, trimmed for the bench; model names, serials and versions are invented. Limits and procedures in your factory or data center come from your site SOP and vendor documentation.</p>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function(){
+'use strict';
+/* ================= core utilities, storage, XP, routing ================= */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const hex2=n=>n.toString(16).padStart(2,'0');
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const LETTERS='ABCDEFGH';
+
+const KEY='jbog-diag-bench-v1';
+let S={xp:0,solved:{},checks:{},levels:{},drillBest:0,examBest:null,tries:{}};
+try{const raw=localStorage.getItem(KEY);if(raw)S=Object.assign(S,JSON.parse(raw)||{})}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+
+const RANKS=[[0,'Bench Trainee'],[150,'L10 Technician'],[400,'L11 Technician'],[750,'L12 Technician'],[1200,'Senior Diag Tech'],[1800,'Fleet Doctor']];
+function rankOf(xp){let r=0;RANKS.forEach((x,i)=>{if(xp>=x[0])r=i});return r}
+let toastT;
+function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),2400)}
+function award(n,why){
+  if(!n)return;
+  const before=rankOf(S.xp);
+  S.xp=Math.max(0,S.xp+n);save();renderXP();
+  toast((n>0?'+':'')+n+' XP · '+why);
+  const after=rankOf(S.xp);
+  if(after>before)setTimeout(()=>toast('Rank up: '+RANKS[after][1]),2500);
+}
+function renderXP(){
+  const r=rankOf(S.xp),cur=RANKS[r],nxt=RANKS[r+1];
+  $('#rkName').textContent=cur[1];
+  $('#xpText').textContent=nxt?`${S.xp} XP · ${nxt[0]-S.xp} to ${nxt[1]}`:`${S.xp} XP · top rank`;
+  $('#xpFill').style.width=nxt?Math.round((S.xp-cur[0])/(nxt[0]-cur[0])*100)+'%':'100%';
+  $('#rankCards').innerHTML=RANKS.map((x,i)=>`<div class="rankc${i===r?' me':''}"><b>${x[1]}</b><span>${x[0]} XP${i===r?' · you are here':''}</span></div>`).join('');
+  renderPath();
+}
+function renderPath(){
+  const nc=Object.keys(S.checks).length, ns=Object.keys(S.solved).length, nl=Object.keys(S.levels).length, totalC=Object.keys(CHECKS).length;
+  const set=(k,txt,done)=>{const e=$(`.step .st[data-st="${k}"]`);if(e){e.textContent=txt;e.classList.toggle('done',!!done)}};
+  set('learn',`${nc} / ${totalC} checks`,nc>=totalC);
+  set('bench',W.fault?'Fault loaded':'Sandbox',false);
+  set('cases',`${ns} / ${FAULTS.length} solved`,ns>=FAULTS.length);
+  set('levels',`${nl} / 3 levels run`,nl>=3);
+  set('drill',`Best ${S.drillBest}`,S.drillBest>=10);
+  set('exam',S.examBest==null?'Not taken':`Best ${S.examBest} / 20${S.examBest>=16?' · passed':''}`,S.examBest>=16);
+  $$('[data-ck]').forEach(e=>{const m=e.dataset.ck;const n=[m+'a',m+'b'].filter(q=>S.checks[q]).length;e.textContent=n?n+'/2':''});
+}
+
+const VIEWS=['brief','learn','bench','cases','levels','drill','exam'];
+function show(v){
+  if(!VIEWS.includes(v))v='brief';
+  $$('section.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));
+  $$('nav.rail button').forEach(b=>b.setAttribute('aria-selected',b.dataset.view===v?'true':'false'));
+  window.scrollTo(0,0);
+  if(v==='bench')refreshBench();
+  if(v==='cases')renderCases();
+}
+function go(v){if(location.hash==='#'+v)show(v);else location.hash=v}
+window.addEventListener('hashchange',()=>show(location.hash.slice(1)));
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button[data-view],button[data-go]');
+  if(b)go(b.dataset.view||b.dataset.go);
+});
+
+const rootEl=document.documentElement;
+function curTheme(){const t=rootEl.getAttribute('data-theme');if(t)return t;return matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}
+function updThemeBtn(){$('#themebtn').textContent=curTheme()==='dark'?'LIGHT':'DARK'}
+try{const t=localStorage.getItem(KEY+'-theme');if(t==='dark'||t==='light')rootEl.setAttribute('data-theme',t)}catch(e){}
+$('#themebtn').addEventListener('click',()=>{const n=curTheme()==='dark'?'light':'dark';rootEl.setAttribute('data-theme',n);try{localStorage.setItem(KEY+'-theme',n)}catch(e){}updThemeBtn()});
+try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',updThemeBtn)}catch(e){}
+
+/* ================= fault catalog: one fault per case ================= */
+const FAULTS=[
+{id:'fob7',lvl:'L10',stage:'gpu',diff:2,inc:'INC-4107',
+ sym:'Expected 16 GPUs, found 15 during burn-in',
+ title:'GPU 7 fell off the bus (Xid 79)',
+ ticket:'L10 burn-in on HN-01 + JB-01 stopped after 41 minutes with "GPU count mismatch: expected 16, found 15". The operator rebooted once; all 16 came back, then the failure returned under load. The unit is now on your bench in the failed state.',
+ vis:{gpu7:'bad','l-gpu7':'down'},
+ log:'[gpu_diag] 00:41:07 ERROR GPU count mismatch: expected 16, found 15\n[gpu_diag] 00:41:07 dmesg: NVRM: Xid (PCI:0000:35:00): 79, GPU has fallen off the bus.\n[gpu_diag] stage result: FAIL',
+ q1:['GPU 7 module (or its seating and power in slot 7)','PCIe switch PSW1','Cable CBL-1','The NVIDIA driver'],
+ q2:['Capture logs, power down, reseat GPU 7 and its power; if Xid 79 returns, swap it with a known-good GPU and see if the fault follows','RMA all four GPUs on tray 1','Reinstall the driver and rerun burn-in','Replace PSW1 and CBL-1 together'],
+ hint:'Only one of the five devices behind PSW1 is affected. Which parts are shared, and which belong to slot 7 alone? Try lspci -s 35:00.0 and dmesg | grep -iE "xid|aer".',
+ why:'GPUs 4, 5 and 6 and NIC1 share PSW1 and CBL-1 and stay healthy, so the shared path is fine. GPU 7 reads back rev ff ("Unknown header type 7f") and its downstream port 31:03.0 logged a Surprise Down (SDES): the GPU lost its link. Reseat first because it is cheap and fixes seating and power-connector problems, then swap with a known-good GPU: if Xid 79 follows the GPU, RMA it; if it stays at slot 7, suspect the slot, its power or the switch port.',
+ verify:'nvidia-smi -L'},
+{id:'cbl1-x8',lvl:'L10',stage:'pcie',diff:2,inc:'INC-4112',
+ sym:'Tray 1 GPUs pass every test but run at half bandwidth',
+ title:'Cable CBL-1 trained at x8 instead of x16',
+ ticket:'The L10 PCIe audit flagged tray 1: host-to-device bandwidth on GPUs 4 to 7 is about half of trays 0, 2 and 3. All 16 GPUs are present, there is no Xid in the log, and nvidia-smi shows every GPU at Gen5 x16 under load.',
+ vis:{hic1:'warn',cbl1:'deg'},
+ log:'[pcie_audit] load applied: gpu_burn\n[pcie_audit] GPU4-7  H2D 24.9 GB/s (limit >= 40.0)   FAIL\n[pcie_audit] GPU0-3,8-15 H2D 49.6-50.3 GB/s            PASS\n[pcie_audit] GPU endpoint links 32GT/s x16              PASS',
+ q1:['The x16 link between HIC1 and PSW1 (cable CBL-1 or its connectors)','GPUs 4 to 7 (four bad GPUs)','The NVLink bridge on tray 1','The NIC on tray 1'],
+ q2:['Power down, inspect and reseat CBL-1 at both ends; if it still trains x8, swap CBL-1 with CBL-0 and see if the x8 follows the cable','RMA GPUs 4 to 7','Force the BIOS to Gen4 so the link trains wider','Replace PSW1 straight away'],
+ hint:'The GPUs report x16 because their links end at the switch. Look one hop up: lspci -vvv -s 2f:01.0, and grep the boot log for "limited by".',
+ why:'All four GPUs and the NIC on tray 1 slow down by the same factor, so the cause is on the path they share. Root port 2f:01.0 and switch upstream port 30:00.0 show "Width x8 (downgraded)", the kernel logged "limited by 32.0 GT/s PCIe x8 link at 0000:2f:01.0" at boot, and the root port keeps logging correctable RxErr. A reseat fixes most half-seated or dirty connectors; the cable swap then tells you whether to replace the cable or move on to HIC1 or the PSW1 port.',
+ verify:'lspci -vvv -s 2f:01.0'},
+{id:'idle-gen1',lvl:'L10',stage:'pcie',diff:1,inc:'INC-4115',
+ sym:'"All 16 GPUs are running at PCIe Gen1"',
+ title:'No fault: idle GPUs lower their link speed',
+ ticket:'A new technician opened this ticket: the PCIe audit script, run with no load on the GPUs, reports every GPU at 2.5 GT/s (Gen1) against an expected 32 GT/s. They want to replace all four PCIe switches.',
+ vis:{},
+ log:'[pcie_audit] load applied: none (idle)\n[pcie_audit] GPU0-15 link speed 2.5GT/s, expected 32GT/s   FAIL x16\n[pcie_audit] root ports and switch uplinks 32GT/s x16      PASS',
+ q1:['No hardware fault: idle GPUs downclock the link, and the audit ran without load','All four PCIe switches','The four HIC retimer cards','The BIOS PCIe speed setting'],
+ q2:['Put the GPUs under load (gpu_burn or dcgmi diag) and recheck; if Gen5 x16, close as no defect and fix the audit to measure under load','Replace all four PSWs','Set the BIOS to Gen1 compatibility mode','Reseat all 16 GPUs'],
+ hint:'Run gpu_burn 60, then query pcie.link.gen.current again while it runs.',
+ why:'Every GPU, and only the GPUs, show Gen1; the root ports and switch uplinks show Gen5. That pattern is power management, not hardware: GPUs drop to 2.5 GT/s at idle and retrain to 32 GT/s as soon as work arrives. Under load the query shows gen 5, width 16. The real fix is the procedure: the audit must apply load before it measures.',
+ verify:'gpu_burn 60'},
+{id:'psw2-cable',lvl:'L10',stage:'inv',diff:2,inc:'INC-4120',
+ sym:'Only 12 of 16 GPUs and 3 of 4 NICs at first power-on',
+ title:'Cable CBL-2 not latched at the JBOG end',
+ ticket:'First power-on of a newly built unit. Inventory compare fails: 12 GPUs and 3 NICs found, the BOM says 16 and 4. JBOG fans, PSUs and the CMC look normal. There are no Xid errors.',
+ vis:{hic2:'bad',cbl2:'down'},
+ log:'[inventory] GPU count 12, expected 16      FAIL\n[inventory] NIC (400G) count 3, expected 4  FAIL\n[inventory] missing: 0000:92-95:00.0, 0000:96:00.0 (tray 2)',
+ q1:['The tray 2 uplink: HIC2, cable CBL-2 or PSW2 (start with the cable)','GPUs 8 to 11 (four dead GPUs)','The JBOG power supplies','The NVIDIA driver install'],
+ q2:['Power down, check CBL-2 at both ends and reseat it until the latch clicks; power up and confirm 16 GPUs and DLActive+ on 8f:01.0','RMA GPUs 8 to 11 and NIC2','Reinstall the OS image','Replace PSW2 and the tray 2 bridge'],
+ hint:'Five devices vanished together. Compare lspci -tv for tray 2 with tray 3, then read the JBOG controller log: ipmitool -H jb01-cmc sel elist.',
+ why:'Everything behind one root port is missing, so the fault is on the shared uplink, not on five separate devices. lspci -vvv -s 8f:01.0 shows Width x0 and DLActive-: no link trained. The CMC log shows "Cable / Interconnect P2_UPLINK Connected Deasserted", and PSW2 still reports a temperature, so the switch has power. The cheapest likely cause is an unlatched cable. If the link stays down after a reseat, swap the cable, then HIC2, then PSW2. Note how nvidia-smi renumbered the GPUs: index 8 is now the GPU on bus b2.',
+ verify:'nvidia-smi -L'},
+{id:'remap3',lvl:'L12',stage:'burn',diff:2,inc:'INC-4131',
+ sym:'Burn-in job killed by an uncorrectable ECC error on GPU 3',
+ title:'GPU 3 row remap pending after a double-bit error',
+ ticket:'Hour 31 of the L12 burn-in: the job on HN-01 died with an uncorrectable ECC error on GPU 3 (bus 15:00.0). The scheduler drained the node. The cluster lead asks whether the GPU must be replaced.',
+ vis:{gpu3:'warn'},
+ log:'[burnin] h31:12 node hn-01 job 88412 exited: CUDA error: uncorrectable ECC error encountered\n[burnin] dmesg: NVRM: Xid (PCI:0000:15:00): 48 (DBE)\n[burnin] dmesg: NVRM: Xid (PCI:0000:15:00): 63 Row Remapper: New row marked for remapping, reset gpu to activate.',
+ q1:['GPU 3 memory: one row is waiting to be remapped (Pending: Yes)','PCIe switch PSW0','The application','The head node DIMMs'],
+ q2:['With the node drained, reset GPU 3 (or reboot) to apply the remap, confirm Pending: No and no remap failure, then run dcgmi diag -r 3','RMA GPU 3 immediately','Disable ECC so the job can finish','Return the node to service without a reset'],
+ hint:'nvidia-smi -q -i 3 -d ROW_REMAPPER. What does Pending mean, and what does Remapping Failure Occurred say?',
+ why:'Row remapping exists to absorb a small number of failing rows. Xid 48 was the double-bit error; Xid 63 says a spare row was assigned and takes effect after a GPU reset. Remapping Failure Occurred is No, so the GPU still has spare rows and is healthy after the reset. RMA when the remap fails (Xid 64), when spare rows run out, or when errors keep coming back. Never disable ECC.',
+ verify:'nvidia-smi -q -i 3 -d ROW_REMAPPER'},
+{id:'fan5',lvl:'L10',stage:'therm',diff:2,inc:'INC-4136',
+ sym:'Two GPUs throttle during the thermal soak',
+ title:'JBOG fan FAN5 failed',
+ ticket:'The L10 thermal and power soak failed at minute 18: GPUs 10 and 11 hit HW thermal slowdown and lost about a quarter of their throughput. The other 14 GPUs are within limits. Inlet temperature is 24 °C.',
+ vis:{jfan5:'bad',gpu10:'warn',gpu11:'warn'},
+ log:'[therm_soak] m18 GPU10 91C HW_THERMAL_SLOWDOWN   FAIL\n[therm_soak] m18 GPU11 90C HW_THERMAL_SLOWDOWN   FAIL\n[therm_soak] m18 GPU0-9,12-15 62-71C             PASS',
+ q1:['JBOG fan FAN5, which cools GPUs 10 and 11','GPUs 10 and 11 (bad thermal interface)','PCIe switch PSW2','The data center inlet temperature'],
+ q2:['Replace FAN5 (hot-swap), confirm its RPM and the GPU temperatures recover, then rerun the thermal soak','RMA GPUs 10 and 11','Lower the GPU power limit to 500 W permanently','Repaste GPUs 10 and 11'],
+ hint:'Fans are reported by the JBOG controller, not the head node: ipmitool -H jb01-cmc sdr type Fan.',
+ why:'Two neighbouring GPUs overheat together while the inlet is cool, so suspect their shared cooling first. The CMC shows FAN5 at 0 RPM with status cr, and its log shows "Lower Critical going low" on FAN5 before the GPU temperature warnings. On this bench FAN(2n+1) cools GPUs 4n+2 and 4n+3, so FAN5 cools GPUs 10 and 11. Replace the fan, then prove the fix with the same soak.',
+ verify:'ipmitool -H jb01-cmc sdr type Fan'},
+{id:'psu3-ac',lvl:'L11',stage:'power',diff:1,inc:'INC-4140',
+ sym:'JBOG reports power redundancy lost after rack install',
+ title:'PSU3 has no AC input: the PDU feed is not connected',
+ ticket:'L11 power-on check: JB-01 in rack R07 reports redundancy lost. The unit passed L10 with all six PSUs healthy last week. The rack power cabling was done yesterday.',
+ vis:{jpsu3:'bad'},
+ log:'[rack_power] R07-U12 jb01-cmc: PSU redundancy LOST\n[rack_power] R07-U12 jb01-cmc: PSU3 input 0 V\n[rack_power] PDU-B outlet B-14 load 0 W (expected about 1.8 kW)',
+ q1:['The AC feed to PSU3: its power cord or PDU outlet B-14','PSU3 itself','The JBOG power backplane','The CMC firmware'],
+ q2:['Check the PSU3 cord at both ends and PDU outlet B-14 and its breaker; restore the feed and confirm redundancy is regained','RMA PSU3','Ignore it: the JBOG still runs on five PSUs','Cap GPU power so five PSUs are enough'],
+ hint:'Read the exact SEL text with ipmitool -H jb01-cmc sel elist. "AC lost" is not the same as "Failure detected".',
+ why:'"Power Supply AC lost" means the PSU sees no input; a failed PSU logs "Failure detected" or "Predictive failure". The unit passed L10 a week ago and the rack was cabled yesterday, so the new variable is the rack power cabling, and the PDU shows no load on B-14. Restore the feed first; replace the PSU only if input is present and it still faults. Running on reduced redundancy is not an acceptable exit state.',
+ verify:'ipmitool -H jb01-cmc sdr type "Power Supply"'},
+{id:'dimm-ce',lvl:'L10',stage:'mem',diff:2,inc:'INC-4144',
+ sym:'Correctable memory errors climbing during memory stress',
+ title:'DIMM P1-DIMM-C producing correctable errors',
+ ticket:'The L10 memory stress passed its data compare, but the error check failed: more than 1,800 correctable errors on CPU1 in a 2-hour run, and the BMC logged a logging-limit event. There are no uncorrectable errors.',
+ vis:{dimm1:'warn'},
+ log:'[mem_stress] 2h complete, data compare           PASS\n[mem_stress] EDAC CE total 1874 (L10 limit 0)    FAIL\n[mem_stress] CE source: mc1 CPU_SrcID#1_Chan#2_DIMM#0',
+ q1:['DIMM P1-DIMM-C (CPU1, channel 2)','CPU1','All eight DIMMs on CPU1','The memory stress tool'],
+ q2:['Swap P1-DIMM-C with P1-DIMM-D (same part), rerun; if the errors follow the DIMM, replace it; if they stay at channel C, inspect the slot and CPU1 socket','Replace CPU1','Ignore it: correctable errors are corrected','Lower the memory speed in BIOS and ship'],
+ hint:'Map the EDAC location to a silkscreen label: CPU_SrcID#1 is CPU1, Chan#2 is the third channel, letter C. Try edac-util -v and ipmitool sel elist.',
+ why:'Every error comes from one DIMM location, so the other DIMMs and the memory controller are working. ECC corrects these errors, but a rate this high predicts an uncorrectable error later, and L10 allows none. The swap test separates a bad DIMM from a bad slot or bent socket pin. Record both DIMM serial numbers.',
+ verify:'edac-util -v'},
+{id:'nvl5',lvl:'L10',stage:'gpu',diff:3,inc:'INC-4150',
+ sym:'Xid 74 on GPUs 5 and 6 during the all-reduce test',
+ title:'NVLink bridge on tray 1 not seated at GPU 5 / GPU 6',
+ ticket:'L10 GPU stage: all_reduce_perf logged Xid 74 on GPU 5 and GPU 6, and the run finished about 9% below baseline. DCGM level 3 passed on all 16 GPUs.',
+ vis:{br1:'warn',gpu5:'warn',gpu6:'warn'},
+ log:'[gpu_diag] dcgmi diag -r 3                       PASS (16/16)\n[nccl] all_reduce_perf busbw 35.0 GB/s (>= 38.0)  FAIL\n[nccl] dmesg: Xid 74 on 0000:33:00 and 0000:34:00, NVLink link 2',
+ q1:['The NVLink bridge on tray 1, between GPU 5 and GPU 6','GPU 5','PCIe switch PSW1','The NCCL library version'],
+ q2:['Power down, reseat the tray 1 bridge and inspect its contacts; if link 2 stays down, swap the bridge; replace a GPU only if the fault then follows it','RMA GPU 5 and GPU 6','Ignore it: traffic can fall back to PCIe','Replace PSW1'],
+ hint:'Compare nvidia-smi nvlink -s -i 5 with -i 6, and look at the NV numbers in nvidia-smi topo -m.',
+ why:'Both ends of the same link report the same failure, and topo -m shows NV1 only between GPU 5 and GPU 6 while every other pair in the tray shows NV2. The part they share is the bridge. DCGM level 3 passing shows each GPU computes correctly on its own; it does not exercise every NVLink path, which is why a fabric test caught this.',
+ verify:'nvidia-smi nvlink -s -i 5'},
+{id:'xid13',lvl:'L12',stage:'burn',diff:2,inc:'INC-4155',
+ sym:'Customer job crashed with Xid 13 and 31 on GPU 9; RMA requested',
+ title:'Application fault, not hardware',
+ ticket:'During the L12 burn-in with the customer\'s own training job, one rank crashed. dmesg shows Xid 31, 13 and 43 on bus 93:00.0. The job was started with a new data-loader build this morning. The customer asks for GPU 9 to be replaced.',
+ vis:{},
+ log:'[burnin] h09:40 rank 9 (hn-01 GPU 9) aborted: CUDA error: an illegal memory access was encountered\n[burnin] dmesg: Xid 31 (MMU fault), Xid 13 (Out Of Range Address), Xid 43 on 0000:93:00',
+ q1:['The application: an illegal memory access in the job','GPU 9 hardware','PCIe switch PSW2','The NVLink bridge on tray 2'],
+ q2:['Run dcgmi diag -r 3 on the node; if it passes and ECC is clean, return the node to service and give the logs to the software owner, no RMA','RMA GPU 9','Reseat GPU 9 and its bridge','Replace PSW2'],
+ hint:'Xid 31 and 13 name an address the program asked for. What does a full diagnostic say about the GPU itself? Check ECC too.',
+ why:'Xid 31 (MMU fault) and Xid 13 with "Out Of Range Address" mean the program touched memory it did not own; Xid 43 is the GPU stopping that channel afterwards. There is no ECC error, no Xid 79 or 74, and DCGM level 3 passes. Replacing a good GPU costs a part and leaves the bug in place. If the same Xids come back under diagnostic workloads, then treat it as hardware.',
+ verify:'dcgmi diag -r 3'},
+{id:'acs',lvl:'L12',stage:'nccl',diff:3,inc:'INC-4162',
+ sym:'Cross-node all-reduce 45% below baseline on re-imaged nodes',
+ title:'ACS redirect re-enabled on the PCIe switches by a BIOS reset',
+ ticket:'L12 NCCL test: the nodes in rack R07 that had their BIOS reset to defaults during re-imaging yesterday run cross-node all-reduce 45% below baseline. Single-node tests and DCGM look normal. All backend links are up at 400G.',
+ vis:{},
+ log:'[nccl_cluster] 64-node all_reduce busbw 101 GB/s (baseline >= 180)  FAIL\n[nccl_cluster] slow ranks: all 8 nodes of R07 (BIOS reset 11/03)\n[nccl_cluster] single-node busbw on R07 nodes: normal',
+ q1:['PCIe ACS redirect enabled on the switch downstream ports (BIOS defaults)','The 400G NICs','The spine fabric','Cables CBL-0 to CBL-3'],
+ q2:['Compare BIOS settings with the golden profile, set ACS / PCIe redirect back per SOP, reboot, then rerun ib_write_bw with GPU memory and the NCCL test','Replace all NICs in R07','Lower the NCCL message size','Swap the spine switch'],
+ hint:'Compare ib_write_bw -d nic0 with and without --use_cuda=0. Then look at ACSCtl on a downstream port: lspci -vvv -s 11:04.0.',
+ why:'Host-memory RDMA runs at line rate but GPU-memory RDMA (GPUDirect) is slow, so the NIC, cables and fabric are fine and the GPU-to-NIC path inside the switch is not. ACSCtl shows ReqRedir+ CmpltRedir+: peer traffic is forced up to the CPU root complex instead of turning inside the switch. Only the BIOS-reset nodes are slow, which points at configuration drift, not hardware.',
+ verify:'ib_write_bw -d nic0 --use_cuda=0'},
+{id:'fw-drift',lvl:'L11',stage:'fwc',diff:1,inc:'INC-4168',
+ sym:'Rack consistency check: one GPU on a different VBIOS',
+ title:'Replacement GPU 11 not flashed to the golden VBIOS',
+ ticket:'L11 firmware consistency failed on JB-01: GPU 11 reports a different VBIOS from the other 127 GPUs in the rack. GPU 11 was replaced from spares during L10 rework last week.',
+ vis:{},
+ log:'[fw_consistency] VBIOS golden 96.00.A5.00.01: 127/128 match\n[fw_consistency] hn-01 GPU 11 (0000:95:00.0) VBIOS 96.00.74.00.0B  MISMATCH  FAIL',
+ q1:['GPU 11 runs an old VBIOS: the spare was not flashed after rework','GPU 11 is faulty','The other 127 GPUs need the older VBIOS','The CMC firmware'],
+ q2:['Flash GPU 11 to the golden VBIOS with the approved tool per SOP, verify the version, rerun the L10 GPU stage and the L11 consistency check','RMA GPU 11','Downgrade all other GPUs to match GPU 11','Accept the deviation and ship'],
+ hint:'nvidia-smi --query-gpu=index,pci.bus_id,serial,vbios_version --format=csv',
+ why:'Spares come from stock with whatever firmware they shipped with. The rework process should include a firmware baseline step; here it was skipped. The serial number is from a different batch than its neighbours. Flash to golden, retest, and log the process gap so the rework checklist gets fixed.',
+ verify:'nvidia-smi --query-gpu=index,vbios_version --format=csv'},
+{id:'uplink-swap',lvl:'L11',stage:'cable',diff:2,inc:'INC-4173',
+ sym:'Cable map check: two backend ports see the wrong leaf ports',
+ title:'NIC1 and NIC2 cables crossed at the leaf switch',
+ ticket:'L11 cable validation for rack R07, node HN-01 / JB-01: all four 400G backend links are up, but the check reports two mismatches. Cabling plan: NIC0 to leaf-r07-a Ethernet1/9, NIC1 to 1/10, NIC2 to 1/11, NIC3 to 1/12.',
+ vis:{},
+ log:'[cable_map] hn-01 nic0 -> leaf-r07-a Ethernet1/9                          PASS\n[cable_map] hn-01 nic1 -> leaf-r07-a Ethernet1/11  expected Ethernet1/10  FAIL\n[cable_map] hn-01 nic2 -> leaf-r07-a Ethernet1/10  expected Ethernet1/11  FAIL\n[cable_map] hn-01 nic3 -> leaf-r07-a Ethernet1/12                         PASS',
+ q1:['The NIC1 and NIC2 cables are swapped at the leaf','NIC1 and NIC2 are faulty','The leaf switch port configuration','PCIe switches PSW1 and PSW2'],
+ q2:['Swap the two cables at the leaf to match the plan, fix the labels, rerun the LLDP cable map check','Replace NIC1 and NIC2','Change the leaf port configuration to match the cabling','Ignore it: the links are up at 400G'],
+ hint:'lldpctl shows which leaf port each NIC is plugged into.',
+ why:'A link up at full speed only proves the cable and optics work. Rail-optimised fabrics depend on each NIC reaching a specific leaf port; a crossed pair sends one rail\'s traffic onto another and shows up later as slow or failing collective jobs at L12. Fix the cabling to the plan; never change the switch to match a cabling mistake.',
+ verify:'lldpctl'}
+];
+const FBYID=Object.fromEntries(FAULTS.map(f=>[f.id,f]));
+
+/* ================= world model ================= */
+const W={fault:null,mode:'sandbox',caseId:null,loadUntil:0,sel:'gpu7',remapApplied:false,selCleared:{bmc:false,cmc:false},hinted:false,answered:false};
+const F=()=>W.fault;
+const sw=g=>Math.floor(g/4);
+const SWB=[0x10,0x30,0x90,0xB0];
+const RP=['0f:01.0','2f:01.0','8f:01.0','af:01.0'];
+const gBus=g=>SWB[sw(g)]+2+(g%4);
+const gBdf=g=>hex2(gBus(g))+':00.0';
+const nBdf=s=>hex2(SWB[s]+6)+':00.0';
+const upBdf=s=>hex2(SWB[s])+':00.0';
+const dnBdf=(s,k)=>hex2(SWB[s]+1)+':'+hex2(k)+'.0';
+const GT={1:'2.5',2:'5',3:'8',4:'16',5:'32'};
+const loaded=()=>Date.now()<W.loadUntil;
+const noise=a=>(Math.random()-.5)*a;
+const trayUp=s=>!(F()==='psw2-cable'&&s===2);
+const present=g=>trayUp(sw(g));
+const smiOk=g=>present(g)&&!(F()==='fob7'&&g===7);
+function visGpus(){const a=[];for(let g=0;g<16;g++)if(smiOk(g))a.push(g);return a}
+function upLink(s){if(!trayUp(s))return{gen:1,w:0,down:true};if(F()==='cbl1-x8'&&s===1)return{gen:5,w:8};return{gen:5,w:16}}
+function gpuLink(g){if(!present(g))return null;if(F()==='fob7'&&g===7)return{gen:1,w:0,dead:true};return loaded()?{gen:5,w:16}:{gen:1,w:16}}
+function gpuTemp(g){let t=loaded()?64+(g%4)*1.6:36+(g%4)*1.2;if(F()==='fan5'&&(g===10||g===11))t=loaded()?90.5:55;return Math.round(t+noise(1.6))}
+function gpuPower(g){if(!smiOk(g))return 0;let p=loaded()?655:88;if(F()==='fan5'&&loaded()&&(g===10||g===11))p=505;return Math.round(p+noise(loaded()?30:6))}
+function throttle(g){if(!loaded())return 0x1;if(F()==='fan5'&&(g===10||g===11))return 0x68;return 0x4}
+function jfanRpm(i){if(F()==='fan5'&&i===5)return 0;return Math.round((loaded()?11800:7400)+noise(300))}
+function hfanRpm(){return Math.round((loaded()?9800:7200)+noise(250))}
+function jpsuIn(i){return(F()==='psu3-ac'&&i===3)?0:Math.round(207+noise(3))}
+function dimmCE(c,ch){return(F()==='dimm-ce'&&c===1&&ch===2)?1874:0}
+function vbios(g){return(F()==='fw-drift'&&g===11)?'96.00.74.00.0B':'96.00.A5.00.01'}
+function serial(g){return(F()==='fw-drift'&&g===11)?'1654823001877':'16547220001'+String(g).padStart(2,'0')}
+function uuid(g){const h=n=>((Math.imul(n+7,2654435761)>>>0).toString(16).padStart(8,'0'));return`GPU-${h(g+11)}-${h(g+97).slice(0,4)}-4${h(g+3).slice(1,4)}-a${h(g+5).slice(1,4)}-${h(g+71)}${h(g+13).slice(0,4)}`}
+const nvPeers=g=>[0,1,2,3].map(k=>sw(g)*4+k).filter(x=>x!==g);
+const nvUp=(g,l)=>smiOk(g)&&!(F()==='nvl5'&&(g===5||g===6)&&l===2);
+const nvCount=(a,b)=>(sw(a)!==sw(b)||a===b)?0:((F()==='nvl5'&&((a===5&&b===6)||(a===6&&b===5)))?1:2);
+const remapPending=()=>F()==='remap3'&&!W.remapApplied;
+const leafPort=s=>'Ethernet1/'+(F()==='uplink-swap'&&(s===1||s===2)?(s===1?11:10):9+s);
+const pswTemp=s=>Math.round((loaded()?58:41)+s+noise(1.5));
+const fanGpus=i=>{const b=4*Math.floor(i/2)+(i%2)*2;return[b,b+1]};
+
+function cstate(id){
+  const f=F()?FBYID[F()]:null;
+  if(f&&f.vis[id])return f.vis[id];
+  let m;
+  if((m=id.match(/^(?:gpu|l-gpu)(\d+)$/)))return present(+m[1])?'ok':'off';
+  if((m=id.match(/^(?:nic|l-nic|br|psw|l-hic)(\d)$/)))return trayUp(+m[1])?'ok':'off';
+  return'ok';
+}
+
+/* ================= topology drawing ================= */
+const trayTop=n=>86+n*126, trayMid=n=>trayTop(n)+65;
+function box(id,x,y,w,h,name,sub,label){
+  return`<g class="cmp" data-id="${id}" tabindex="0" role="button" aria-label="${esc(label||name)}"><rect class="body" x="${x}" y="${y}" width="${w}" height="${h}" rx="3"/><text class="t-name" x="${x+7}" y="${y+16}">${name}</text>${sub?`<text class="t-sub" x="${x+7}" y="${y+28}">${sub}</text>`:''}<circle class="led" cx="${x+w-8}" cy="${y+8}" r="3.6"/><circle class="uid" cx="${x+w-8}" cy="${y+18}" r="2.4"/></g>`;
+}
+function fan(id,cx,cy,r,label){
+  return`<g class="cmp fan" data-id="${id}" tabindex="0" role="button" aria-label="${label}"><circle class="body" cx="${cx}" cy="${cy}" r="${r}"/><path class="blade" d="M${cx-r+3},${cy} L${cx+r-3},${cy} M${cx},${cy-r+3} L${cx},${cy+r-3}"/><circle class="led" cx="${cx+r-1}" cy="${cy-r+1}" r="2.6"/></g>`;
+}
+function buildTopo(){
+  let s='';
+  // head node chassis
+  s+=`<rect class="chassis" x="10" y="34" width="300" height="636" rx="6"/><text class="t-title" x="24" y="60">HEAD NODE</text><text class="t-sub" x="122" y="60">HN-01 · 2U</text>`;
+  for(let k=0;k<6;k++)s+=fan('hfan'+k,46+k*26,84,8,'Head node fan '+k);
+  s+=`<path class="lnk thin" data-link="upi" d="M40,150 L26,150 L26,338 L40,338"/><text class="t-tiny" x="16" y="262" transform="rotate(-90 16 262)">UPI</text>`;
+  s+=box('cpu0',40,110,120,76,'CPU0','NUMA 0 · 64 cores');
+  s+=box('cpu1',40,300,120,76,'CPU1','NUMA 1 · 64 cores');
+  [[0,196],[1,386]].forEach(([c,y])=>{
+    s+=`<g class="cmp" data-id="dimm${c}" tabindex="0" role="button" aria-label="CPU${c} DIMMs"><rect class="body" x="36" y="${y-4}" width="120" height="40" rx="3"/>`;
+    for(let k=0;k<8;k++)s+=`<rect class="dbar" data-bar="${c}-${k}" x="${41+k*14}" y="${y}" width="10" height="32" rx="1"/>`;
+    s+=`</g><text class="t-tiny" x="40" y="${y+47}">P${c} DIMM A–H</text>`;
+  });
+  const hy=n=>trayMid(n);
+  s+=`<path class="lnk" data-link="l-hic0" d="M160,135 L182,135 L182,${hy(0)} L205,${hy(0)}"/>`;
+  s+=`<path class="lnk" data-link="l-hic1" d="M160,170 L190,170 L190,${hy(1)} L205,${hy(1)}"/>`;
+  s+=`<path class="lnk" data-link="l-hic2" d="M160,322 L182,322 L182,${hy(2)} L205,${hy(2)}"/>`;
+  s+=`<path class="lnk" data-link="l-hic3" d="M160,356 L194,356 L194,${hy(3)} L205,${hy(3)}"/>`;
+  for(let n=0;n<4;n++)s+=box('hic'+n,205,hy(n)-18,92,36,'HIC'+n,'RP '+RP[n],'Host interface card '+n);
+  s+=box('bmc',40,450,70,38,'BMC','hn01-bmc','Head node BMC');
+  s+=box('nvme',118,450,62,38,'NVMe','2×3.84T','NVMe drives');
+  s+=box('fenic',40,498,140,38,'FE NIC','OCP 3.0 · 2×100G','Front-end NIC');
+  s+=box('hpsu0',40,548,66,36,'PSU0','2.7 kW','Head node PSU 0');
+  s+=box('hpsu1',114,548,66,36,'PSU1','2.7 kW','Head node PSU 1');
+  s+=`<text class="t-tiny" x="24" y="614">OS: diag image · root@hn-01</text><text class="t-tiny" x="24" y="628">MGMT: hn01-bmc · jb01-cmc</text><text class="t-tiny" x="205" y="600">4 × PCIe Gen5 x16</text><text class="t-tiny" x="205" y="612">to JBOG rear ports</text>`;
+  // cables
+  for(let n=0;n<4;n++){
+    const y=hy(n),d=`M297,${y} C330,${y+18} 352,${y+18} 384,${y}`;
+    s+=`<g class="cmp" data-id="cbl${n}" tabindex="0" role="button" aria-label="Cable CBL-${n}"><path class="lnk cable" data-link="cbl${n}" d="${d}"/><path class="hit" d="${d}"/><text class="t-tiny" x="324" y="${y-8}">CBL-${n}</text></g>`;
+  }
+  // JBOG chassis
+  s+=`<rect class="chassis" x="390" y="34" width="600" height="636" rx="6"/><text class="t-title" x="404" y="60">JBOG</text><text class="t-sub" x="446" y="60">JB-01 · 16 × GPU · 4 trays</text>`;
+  for(let n=0;n<4;n++){
+    const t=trayTop(n),m=trayMid(n);
+    s+=`<rect class="tray" x="398" y="${t}" width="584" height="118" rx="4"/><text class="t-tiny" x="406" y="${t+14}">TRAY ${n}</text>`;
+    s+=`<rect class="port" x="384" y="${m-9}" width="12" height="18" rx="2"/><path class="lnk thin" data-link="l-hic${n}" d="M396,${m} L432,${m}"/>`;
+    s+=fan('jfan'+(2*n),414,t+46,9,'JBOG fan '+(2*n))+fan('jfan'+(2*n+1),414,t+86,9,'JBOG fan '+(2*n+1));
+    for(let k=0;k<5;k++){
+      const lane=t+34-k*6, cx=k<4?540+k*82+36:927;
+      const id=k<4?'l-gpu'+(n*4+k):'l-nic'+n;
+      s+=`<path class="lnk thin" data-link="${id}" d="M508,${m} L522,${m} L522,${lane} L${cx},${lane} L${cx},${t+40}"/>`;
+    }
+    s+=box('psw'+n,432,t+40,76,50,'PSW'+n,'up '+upBdf(n),'PCIe switch '+n);
+    for(let k=0;k<4;k++){
+      const g=n*4+k,x=540+k*82,y=t+40;
+      s+=`<g class="cmp" data-id="gpu${g}" tabindex="0" role="button" aria-label="GPU ${g}"><rect class="body" x="${x}" y="${y}" width="72" height="60" rx="3"/><text class="t-name" x="${x+7}" y="${y+16}">GPU ${g}</text><text class="t-sub" x="${x+7}" y="${y+28}">${gBdf(g)}</text><text class="t-sub" data-temp="${g}" x="${x+7}" y="${y+41}">--</text><rect class="meter-bg" x="${x+7}" y="${y+48}" width="58" height="4" rx="2"/><rect class="meter" data-meter="${g}" x="${x+7}" y="${y+48}" width="10" height="4" rx="2"/><circle class="led" cx="${x+64}" cy="${y+8}" r="3.6"/><circle class="uid" cx="${x+64}" cy="${y+18}" r="2.4"/></g>`;
+      s+=`<line class="stub" x1="${x+36}" y1="${t+100}" x2="${x+36}" y2="${t+104}"/>`;
+    }
+    s+=`<g class="cmp" data-id="br${n}" tabindex="0" role="button" aria-label="NVLink bridge tray ${n}"><rect class="body" x="540" y="${t+104}" width="318" height="7" rx="2"/></g><text class="t-tiny" x="864" y="${t+111}">NVLink</text>`;
+    s+=box('nic'+n,880,t+40,94,50,'NIC'+n,'400G · '+nBdf(n),'400G NIC '+n);
+  }
+  s+=box('cmc',406,600,96,40,'CMC','jb01-cmc','JBOG chassis manager');
+  for(let i=0;i<6;i++)s+=box('jpsu'+i,520+i*76,600,68,40,'PSU'+i,'3 kW','JBOG PSU '+i);
+  s+=`<text class="t-tiny" x="406" y="658">Airflow front → back · FAN(2n) cools GPU 4n, 4n+1 · FAN(2n+1) cools GPU 4n+2, 4n+3</text>`;
+  $('#topo').innerHTML=s;
+  $$('#topo .cmp').forEach(g=>{
+    g.addEventListener('click',()=>selectCmp(g.dataset.id));
+    g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();selectCmp(g.dataset.id)}});
+  });
+}
+function paintTopo(){
+  $$('#topo .cmp').forEach(g=>{
+    const id=g.dataset.id;
+    g.classList.remove('st-ok','st-warn','st-bad','st-off');
+    if(!id.startsWith('cbl'))g.classList.add('st-'+cstate(id));
+    g.classList.toggle('sel',W.sel===id);
+  });
+  const map={ok:'flow',warn:'deg',deg:'deg',bad:'down',down:'down',off:'idle'};
+  $$('#topo [data-link]').forEach(p=>{p.classList.remove('flow','deg','down','idle');p.classList.add(map[cstate(p.dataset.link)]||'flow')});
+  for(let g=0;g<16;g++){
+    const t=$(`#topo [data-temp="${g}"]`),m=$(`#topo [data-meter="${g}"]`);
+    if(!smiOk(g)){t.textContent=present(g)?'no response':'not seen';m.setAttribute('width',0);continue}
+    const T=gpuTemp(g),P=gpuPower(g);
+    t.textContent=`${T}°C ${P}W`;
+    m.setAttribute('width',Math.max(3,Math.min(58,(T-20)/75*58)).toFixed(1));
+    m.setAttribute('class','meter'+(T>=88?' crit':T>=78?' hot':''));
+  }
+  $$('#topo .dbar').forEach(b=>{const[c,k]=b.dataset.bar.split('-').map(Number);b.classList.toggle('hot',dimmCE(c,k)>0)});
+}
+
+/* ================= inspector ================= */
+const SP={ok:['sp-ok','Healthy'],warn:['sp-warn','Warning'],deg:['sp-warn','Degraded'],bad:['sp-bad','Fault'],down:['sp-bad','Link down'],off:['sp-off','Not seen by host']};
+const linkTxt=l=>!l?'not enumerated':l.dead?'no response (reads all-ones)':l.down?'down · DLActive-':`Gen${l.gen} x${l.w} · ${GT[l.gen]} GT/s`;
+function smiIdx(g){const i=visGpus().indexOf(g);return i<0?'0000:'+gBdf(g):String(i)}
+function inspInfo(id){
+  let m,n;
+  if((m=id.match(/^gpu(\d+)$/))){
+    const g=+m[1],s=sw(g),L=gpuLink(g),idx=smiIdx(g);
+    return{t:'GPU '+g,kv:[['Slot',`JBOG tray ${s} · position ${g%4}`],['Bus-Id','0000:'+gBdf(g)],['Behind',`PSW${s} port ${g%4} · ${dnBdf(s,g%4)}`],['Link',linkTxt(L)+(L&&!L.dead?(loaded()?' · under load':' · idle'):'')],['Temp / power',smiOk(g)?`${gpuTemp(g)} °C · ${gpuPower(g)} W`:'n/a'],['nvidia-smi index',smiOk(g)?idx:'not listed'],['Serial',serial(g)],['VBIOS',vbios(g)],['NUMA node',s<2?'0 (CPU0)':'1 (CPU1)'],['Cooled by',`FAN${2*s+((g%4)>>1)}`]],
+      fails:['Xid 79: fallen off the bus','ECC and row remap: Xid 48, 63, 64, 94, 95','Thermal slowdown when its fan fails'],
+      cmds:[`lspci -vvv -s ${gBdf(g)}`,`nvidia-smi -q -i ${idx} -d ECC,ROW_REMAPPER,PERFORMANCE`,`nvidia-smi nvlink -s -i ${idx}`]};
+  }
+  if((m=id.match(/^psw(\d)$/))){
+    n=+m[1];
+    return{t:'PCIe switch PSW'+n,kv:[['Upstream',`${upBdf(n)} ← root port ${RP[n]}`],['Uplink',linkTxt(upLink(n))],['Downstream',`${dnBdf(n,0)} … ${dnBdf(n,4)}`],['Serves',`GPU ${n*4}–${n*4+3} + NIC${n}`],['Temp (CMC)',pswTemp(n)+' °C, powered'],['ACS redirect',F()==='acs'?'ReqRedir+ CmpltRedir+ (on)':'ReqRedir- CmpltRedir- (off)']],
+      fails:['Whole tray missing when its uplink fails','Uplink trained narrow (x8)','ACS redirect left on after a BIOS reset'],
+      cmds:[`lspci -vvv -s ${upBdf(n)}`,`lspci -vvv -s ${dnBdf(n,4)}`,'lspci -tv']};
+  }
+  if((m=id.match(/^hic(\d)$/))){
+    n=+m[1];
+    return{t:'Host interface card HIC'+n,kv:[['Root port',RP[n]+' on CPU'+(n<2?0:1)],['Card','PCIe Gen5 x16 retimer, transparent to the OS'],['Link',linkTxt(upLink(n))],['Cable','CBL-'+n+' to JBOG port P'+n]],
+      fails:['Link down or narrow that stays with this slot when cables are swapped','Retimer firmware not on the golden version'],
+      cmds:[`lspci -vvv -s ${RP[n]}`,'dmesg | grep -iE "aer|limited by"']};
+  }
+  if((m=id.match(/^cbl(\d)$/))){
+    n=+m[1];
+    return{t:'Cable CBL-'+n,kv:[['From',`HIC${n} · ${RP[n]}`],['To',`JBOG port P${n} → PSW${n}`],['Type','x16 PCIe Gen5 copper, latched both ends'],['Trained',linkTxt(upLink(n))]],
+      fails:['Half-seated: trains x8 or x4, correctable AER floods','Unlatched: link down, the whole tray disappears','Damaged lane or bent pin at either end'],
+      cmds:[`lspci -vvv -s ${RP[n]}`,'ipmitool -H jb01-cmc sel elist','dmesg | grep -i "limited by"']};
+  }
+  if((m=id.match(/^nic(\d)$/))){
+    n=+m[1];
+    return{t:'NIC'+n+' · 400G RDMA',kv:[['Bus-Id','0000:'+nBdf(n)],['Netdev',`ens${n+1}np0 (nic${n})`],['Behind','PSW'+n+' port 4 · '+dnBdf(n,4)],['Link',trayUp(n)?'UP · 400 Gb/s':'not enumerated'],['Leaf port (LLDP)',trayUp(n)?'leaf-r07-a '+leafPort(n):'n/a'],['Plan','leaf-r07-a Ethernet1/'+(9+n)]],
+      fails:['Wrong leaf port (crossed cables) while the link is up','Slow GPUDirect RDMA when ACS redirects peer traffic','Missing when its tray uplink is down'],
+      cmds:[`ib_write_bw -d nic${n}`,`ib_write_bw -d nic${n} --use_cuda=${n*4}`,'lldpctl']};
+  }
+  if((m=id.match(/^br(\d)$/))){
+    n=+m[1];const b=n*4;
+    return{t:'NVLink bridge · tray '+n,kv:[['Connects',`GPU ${b}–${b+3}`],['Links','6 per GPU, 2 to each peer (NV2)'],['Weakest pair',F()==='nvl5'&&n===1?'GPU 5 ↔ GPU 6: NV1':'all pairs NV2']],
+      fails:['Not seated at one GPU: Xid 74 on both ends of a link','NV2 drops to NV1 in topo -m'],
+      cmds:['nvidia-smi topo -m',`nvidia-smi nvlink -s -i ${b+1}`,`nvidia-smi nvlink -e -i ${b+1}`]};
+  }
+  if((m=id.match(/^jfan(\d)$/))){
+    n=+m[1];const[a,b]=fanGpus(n);
+    return{t:'JBOG FAN'+n,kv:[['Cools',`GPU ${a} and GPU ${b} (tray ${n>>1})`],['Speed',jfanRpm(n)+' RPM'],['Reported by','CMC · jb01-cmc'],['Swap','Hot-swap, front of chassis']],
+      fails:['0 RPM: the two GPUs behind it throttle under load'],cmds:['ipmitool -H jb01-cmc sdr type Fan','ipmitool -H jb01-cmc sel elist']};
+  }
+  if((m=id.match(/^jpsu(\d)$/))){
+    n=+m[1];const p=n%2?'B':'A';
+    return{t:'JBOG PSU'+n,kv:[['Input',jpsuIn(n)+' V AC'],['Feed',`PDU-${p} outlet ${p}-${11+n}`],['Rating','3 kW · 4+2 redundant'],['Reported by','CMC · jb01-cmc']],
+      fails:['"AC lost": no input; check cord, outlet, breaker','"Failure detected": the PSU itself'],cmds:['ipmitool -H jb01-cmc sdr type "Power Supply"','ipmitool -H jb01-cmc sel elist']};
+  }
+  if((m=id.match(/^hpsu(\d)$/)))return{t:'Head node PSU'+m[1],kv:[['Rating','2.7 kW · 1+1 redundant'],['Status','OK · input 208 V']],fails:['Redundancy lost, AC lost, output fault'],cmds:['ipmitool sdr','ipmitool sel elist']};
+  if((m=id.match(/^hfan(\d)$/)))return{t:'Head node FAN'+m[1],kv:[['Speed',hfanRpm()+' RPM'],['Cools','CPUs, DIMMs, HICs']],fails:['Low RPM: CPU and DIMM temperatures rise'],cmds:['ipmitool sdr type Fan']};
+  if((m=id.match(/^cpu(\d)$/))){n=+m[1];return{t:'CPU'+n,kv:[['Cores','64 · NUMA node '+n],['Root ports',n?'8f:01.0, af:01.0':'0f:01.0, 2f:01.0'],['Memory','8 channels, DIMM A–H'],['GPUs local',n?'GPU 8–15':'GPU 0–7']],fails:['Memory controller or socket pins: errors stay at a slot after a DIMM swap'],cmds:['lscpu','edac-util -v']}}
+  if((m=id.match(/^dimm(\d)$/))){n=+m[1];return{t:`CPU${n} DIMMs`,kv:[...[0,1,2,3,4,5,6,7].map(ch=>[`P${n}-DIMM-${LETTERS[ch]}`,`64 GB · CE ${dimmCE(n,ch)}`])],fails:['Correctable error storm from one DIMM','Uncorrectable error: the host may halt'],cmds:['edac-util -v','ipmitool sel elist','dmesg | grep -i edac']}}
+  if(id==='cmc')return{t:'JBOG chassis manager',kv:[['Address','jb01-cmc'],['Firmware','1.08.2'],['Watches','JBOG fans, PSUs, PSW and GPU temperatures, cable presence']],fails:['Unreachable: check its management cable and switch port'],cmds:['ipmitool -H jb01-cmc sel elist','ipmitool -H jb01-cmc sdr','ipmitool -H jb01-cmc chassis status','ipmitool -H jb01-cmc fru print']};
+  if(id==='bmc')return{t:'Head node BMC',kv:[['Address','hn01-bmc'],['Firmware','2.14.0'],['Watches','CPUs, DIMMs, fans, PSUs, PCIe and memory error events']],fails:['Unreachable: check its management cable and switch port'],cmds:['ipmitool sel elist','ipmitool sdr','ipmitool fru print','ipmitool mc info']};
+  if(id==='nvme')return{t:'NVMe drives',kv:[['Drives','2 × 3.84 TB'],['Use','Boot and scratch']],fails:['Media errors, link drops'],cmds:['nvme list']};
+  if(id==='fenic')return{t:'Front-end NIC',kv:[['Card','OCP 3.0 · 2 × 100GbE'],['Use','Management of the OS, storage, user access']],fails:['Link down, wrong VLAN'],cmds:['ip -br link']};
+  return{t:id,kv:[],fails:[],cmds:[]};
+}
+function renderInsp(){
+  const id=W.sel,info=inspInfo(id),st=cstate(id),sp=SP[st]||SP.ok;
+  $('#insp').innerHTML=`<div class="ihead"><div><span class="eyebrow" style="margin:0">Inspector · UID on</span><h3>${esc(info.t)}</h3></div><span class="statepill ${sp[0]}">${sp[1]}</span></div>
+  <dl class="kv">${info.kv.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+  ${info.fails.length?`<div class="sub">What fails here</div><ul>${info.fails.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}
+  ${info.cmds.length?`<div class="sub">Check it · tap to run</div><div class="chips">${info.cmds.map(c=>`<button type="button" class="chip" data-cmd="${esc(c)}">${esc(c)}</button>`).join('')}</div>`:''}`;
+}
+function selectCmp(id){W.sel=id;paintTopo();renderInsp()}
+$('#insp').addEventListener('click',e=>{const c=e.target.closest('[data-cmd]');if(c){runCmd(c.dataset.cmd);$('.console').scrollIntoView({behavior:'smooth',block:'nearest'})}});
+
+/* ================= bench modes ================= */
+function benchNote(){
+  const v=visGpus().length,nics=[0,1,2,3].filter(trayUp).length;
+  return`${v} of 16 GPUs visible to nvidia-smi · ${nics} of 4 NICs${loaded()?' · load running':''}`;
+}
+function refreshBench(){
+  paintTopo();renderInsp();
+  const pill=$('#modePill');
+  pill.className='modepill'+(W.mode==='case'?' case':W.mode==='fixed'?' fixed':'');
+  pill.textContent=W.mode==='case'?'Case · '+FBYID[W.caseId].inc:W.mode==='fixed'?'Repaired · verify':(W.fault?'Sandbox · fault injected':'Sandbox · healthy');
+  $('#modeNote').textContent=benchNote();
+  $('#faultSel').disabled=W.mode==='case';
+  $('#btnMystery').disabled=W.mode==='case';
+  renderPath();
+}
+function setFault(id){W.fault=id||null;W.remapApplied=false;W.selCleared={bmc:false,cmc:false};W.loadUntil=0}
+function fillFaultSel(){
+  $('#faultSel').innerHTML='<option value="">No fault (healthy)</option>'+FAULTS.map(f=>`<option value="${f.id}">${esc(f.lvl+' · '+f.title)}</option>`).join('');
+}
+$('#faultSel').addEventListener('change',e=>{
+  setFault(e.target.value);W.mode='sandbox';
+  const f=FBYID[e.target.value];
+  conClear();conPrint(f?`# fault injected: ${f.title}\n# watch the topology, then run the commands that would reveal it\n`:'# all faults cleared, system healthy\n','c-dim');
+  if(f){const k=Object.keys(f.vis)[0];if(k&&!k.startsWith('l-'))W.sel=k}
+  refreshBench();
+});
+$('#btnClear').addEventListener('click',()=>{
+  if(W.mode==='case'){leaveCase();return}
+  setFault(null);W.mode='sandbox';$('#faultSel').value='';conPrint('# restored healthy state\n','c-dim');refreshBench();
+});
+$('#btnMystery').addEventListener('click',()=>{
+  const open=FAULTS.filter(f=>!S.solved[f.id]);
+  startCase(pick(open.length?open:FAULTS).id,true);
+});
+
+/* ================= console: output, parsing ================= */
+const OUT=$('#conOut');
+const BADRE=/Xid|\(rev ff\)|Unknown header|DLActive-|SDES\+|\bFail\b|FAIL|\| cr\b|AC lost|Redundancy Lost|Pending\s+: Yes|<inactive>|Unable to determine|fallen off|Deasserted|Correctable ECC|MISMATCH|Width x0|ReqRedir\+|No devices were found|not found/;
+const WARNRE=/\(downgraded\)|RxErr\+|BadTLP\+|CorrErr\+|Slowdown\s+: Active|Warning|limited by|[1-9]\d* Corrected Errors|CRC Errors: [1-9]|Recovery Errors: [1-9]|\bNV1\b|\| nc\b|expected/;
+const OKRE=/\bPass\b|PASS|DLActive\+|successfully/;
+function conPrint(txt,cls){
+  const coach=$('#coach').checked,frag=document.createDocumentFragment();
+  const lines=String(txt).split('\n');if(lines[lines.length-1]==='')lines.pop();
+  lines.forEach(ln=>{
+    const sp=document.createElement('span');let c=cls||'';
+    if(!c&&coach){if(BADRE.test(ln))c='c-bad';else if(WARNRE.test(ln))c='c-warn';else if(OKRE.test(ln))c='c-ok'}
+    if(c)sp.className=c;sp.textContent=ln+'\n';frag.appendChild(sp);
+  });
+  OUT.appendChild(frag);
+  while(OUT.childNodes.length>4000)OUT.removeChild(OUT.firstChild);
+  OUT.scrollTop=OUT.scrollHeight;
+}
+function conClear(){OUT.textContent=''}
+function args(s){const r=[];let cur='',q=null,has=false;for(const ch of s){if(q){if(ch===q)q=null;else cur+=ch}else if(ch==='"'||ch==="'"){q=ch;has=true}else if(/\s/.test(ch)){if(cur||has){r.push(cur);cur='';has=false}}else cur+=ch}if(cur||has)r.push(cur);return r}
+function splitPipes(s){const out=[];let cur='',q=null;for(const ch of s){if(q){if(ch===q)q=null;cur+=ch}else if(ch==='"'||ch==="'"){q=ch;cur+=ch}else if(ch==='|'){out.push(cur.trim());cur=''}else cur+=ch}out.push(cur.trim());return out}
+function pipe(txt,p){
+  const a=args(p),c=a[0];
+  let lines=String(txt).split('\n');if(lines[lines.length-1]==='')lines.pop();
+  if(c==='grep'){
+    let fl='',pat=null;
+    a.slice(1).forEach(x=>{if(pat===null&&/^-[a-zA-Z]+$/.test(x))fl+=x.slice(1);else if(pat===null)pat=x});
+    if(pat===null)return'Usage: grep [OPTION]... PATTERNS [FILE]...';
+    let re;try{re=new RegExp(pat,fl.includes('i')?'i':'')}catch(e){re=new RegExp(pat.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),fl.includes('i')?'i':'')}
+    return lines.filter(l=>re.test(l)!==fl.includes('v')).join('\n');
+  }
+  if(c==='head'||c==='tail'){
+    let n=10;a.slice(1).forEach((x,i,arr)=>{if(x==='-n')n=parseInt(arr[i+1])||n;else if(/^-\d+$/.test(x))n=+x.slice(1)});
+    return(c==='head'?lines.slice(0,n):lines.slice(-n)).join('\n');
+  }
+  if(c==='wc')return String(lines.length);
+  if(c==='less'||c==='more'||c==='cat')return lines.join('\n');
+  return`bash: ${c}: command not found`;
+}
+const hist=[];let hIdx=0,busy=false;
+function runCmd(raw){
+  const line=String(raw).trim();
+  conPrint('[root@hn-01 ~]# '+line,'c-cmd');
+  if(!line)return;
+  hist.push(line);hIdx=hist.length;
+  if(busy){conPrint('# a test is still running; wait for it to finish','c-dim');return}
+  const parts=splitPipes(line);
+  const res=exec(parts[0],parts.slice(1));
+  if(res==null)return;
+  let out=res;for(const p of parts.slice(1))out=pipe(out,p);
+  if(out!=='')conPrint(out);
+  refreshBench();
+}
+function later(lines,ms,pipes,done){
+  busy=true;conPrint(lines[0],'c-dim');
+  setTimeout(()=>{busy=false;let out=lines[1]();for(const p of pipes||[])out=pipe(out,p);conPrint(out);if(done)done();refreshBench()},ms);
+  return null;
+}
+const DAYS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],MONS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function dateLine(){const d=new Date(),p=n=>String(n).padStart(2,'0');return`${DAYS[d.getDay()]} ${MONS[d.getMonth()]} ${String(d.getDate()).padStart(2)} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())} ${d.getFullYear()}`}
+
+/* ================= lspci ================= */
+function pciDevs(){
+  const d=[],add=(bdf,desc,o)=>d.push(Object.assign({bdf,desc,kind:'other'},o||{}));
+  add('00:00.0','Host bridge: Generic Corp. Root Complex',{kind:'hb'});
+  add('01:00.0','Non-Volatile memory controller: Generic Corp. NVMe SSD 3.84TB',{kind:'nvme'});
+  add('02:00.0','Non-Volatile memory controller: Generic Corp. NVMe SSD 3.84TB',{kind:'nvme'});
+  add('03:00.0','Ethernet controller: Generic Corp. OCP 3.0 2x100GbE',{kind:'fe'});
+  add('04:00.0','VGA compatible controller: Generic Corp. BMC Graphics (rev 52)',{kind:'vga'});
+  for(let s=0;s<4;s++){
+    if(s===2)add('80:00.0','Host bridge: Generic Corp. Root Complex',{kind:'hb'});
+    add(RP[s],'PCI bridge: Generic Corp. PCIe Gen5 Root Port (rev 04)',{kind:'rp',s});
+    if(!trayUp(s))continue;
+    add(upBdf(s),'PCI bridge: Generic Corp. Gen5 PCIe Switch (rev b0)',{kind:'up',s});
+    for(let k=0;k<5;k++)add(dnBdf(s,k),'PCI bridge: Generic Corp. Gen5 PCIe Switch (rev b0)',{kind:'dn',s,k});
+    for(let k=0;k<4;k++){const g=s*4+k;add(gBdf(g),`3D controller: NVIDIA Corporation GPU-X 80GB (rev ${F()==='fob7'&&g===7?'ff':'a1'})`,{kind:'gpu',s,k,g})}
+    add(nBdf(s),'Ethernet controller: Generic Corp. 400GbE RDMA NIC',{kind:'nic',s,k:4});
+  }
+  return d;
+}
+function lspciV(d,showK){
+  const L=[d.bdf+' '+d.desc+(d.kind==='gpu'&&F()==='fob7'&&d.g===7?' (prog-if ff)':'')];
+  if(d.kind==='gpu'&&F()==='fob7'&&d.g===7){L.push('\t!!! Unknown header type 7f','\tKernel driver in use: nvidia');return L.join('\n')}
+  const br=['rp','up','dn'].includes(d.kind);
+  L.push('\tControl: I/O- Mem+ BusMaster+ SpecCycle- MemWINV- VGASnoop- ParErr- Stepping- SERR+ FastB2B- DisINTx+');
+  if(br){
+    const s=d.s,B=SWB[s];
+    const pr=d.kind==='rp'?parseInt(RP[s],16):d.kind==='up'?B:B+1, se=d.kind==='rp'?B:d.kind==='up'?B+1:B+2+d.k, su=d.kind==='dn'?B+2+d.k:B+6;
+    L.push(`\tBus: primary=${hex2(pr)}, secondary=${hex2(se)}, subordinate=${hex2(su)}, sec-latency=0`);
+  }
+  if(d.kind==='gpu'||d.kind==='nic')L.push('\tSubsystem: Generic Corp. Device '+(d.kind==='gpu'?'1839':'0042'));
+  let cap='Endpoint',ln={gen:5,w:16},capw=16,capg=5,ce=false,sdes=false,port=0;
+  if(['nvme','fe','vga','hb'].includes(d.kind)){capg=4;capw=d.kind==='fe'?16:4;ln={gen:4,w:capw}}
+  if(d.kind==='rp'){cap='Root Port (Slot+)';ln=upLink(d.s);ce=F()==='cbl1-x8'&&d.s===1;port=d.s+1}
+  if(d.kind==='up'){cap='Upstream Port';ln=upLink(d.s);ce=F()==='cbl1-x8'&&d.s===1}
+  if(d.kind==='dn'){cap='Downstream Port (Slot-)';port=d.k;if(d.k<4){const gl=gpuLink(d.s*4+d.k);ln=gl.dead?{gen:1,w:0,down:true}:gl;sdes=!!gl.dead}}
+  if(d.kind==='gpu')ln=gpuLink(d.g);
+  L.push(`\tCapabilities: [40] Express (v2) ${cap}, MSI 00`);
+  L.push(`\t\tDevSta:\tCorrErr${ce?'+':'-'} NonFatalErr- FatalErr${sdes?'+':'-'} UnsupReq- AuxPwr- TransPend-`);
+  L.push(`\t\tLnkCap:\tPort #${port}, Speed ${GT[capg]}GT/s, Width x${capw}, ASPM not supported`);
+  const spD=!ln.down&&ln.gen<capg, wD=!ln.down&&ln.w<capw;
+  let sta=`\t\tLnkSta:\tSpeed ${GT[ln.down?1:ln.gen]}GT/s${spD?' (downgraded)':''}, Width x${ln.down?0:ln.w}${wD?' (downgraded)':''}`;
+  if(d.kind==='rp'||d.kind==='dn')sta+=`, TrErr- Train- SlotClk+ DLActive${ln.down?'-':'+'} BWMgmt- ABWMgmt-`;
+  L.push(sta);
+  if(br||d.kind==='gpu'||d.kind==='nic'){
+    L.push('\tCapabilities: [100 v2] Advanced Error Reporting');
+    L.push(`\t\tUESta:\tDLP- SDES${sdes?'+':'-'} TLP- FCP- CmpltTO- CmpltAbrt- UnxCmplt- RxOF- MalfTLP- ECRC- UnsupReq- ACSViol-`);
+    L.push(`\t\tCESta:\tRxErr${ce?'+':'-'} BadTLP${ce?'+':'-'} BadDLLP- Rollover- Timeout- AdvNonFatalErr-`);
+  }
+  if(d.kind==='dn'){
+    const on=F()==='acs'?'+':'-';
+    L.push('\tCapabilities: [148 v1] Access Control Services');
+    L.push('\t\tACSCap:\tSrcValid+ TransBlk+ ReqRedir+ CmpltRedir+ UpstreamFwd+ EgressCtrl+ DirectTrans+');
+    L.push(`\t\tACSCtl:\tSrcValid${on} TransBlk- ReqRedir${on} CmpltRedir${on} UpstreamFwd${on} EgressCtrl- DirectTrans-`);
+  }
+  const drv={rp:'pcieport',up:'pcieport',dn:'pcieport',gpu:'nvidia',nic:'rdma_nic',nvme:'nvme',fe:'eth_nic',vga:'bmc_drm'}[d.kind];
+  if(drv)L.push('\tKernel driver in use: '+drv);
+  return L.join('\n');
+}
+function lspciTree(){
+  const L=[];
+  [['af',3],['8f',2],['2f',1],['0f',0]].forEach(([b,s],i)=>{
+    const pre=i===0?'-+-':' +-',bb=hex2(SWB[s]),sb=hex2(SWB[s]+6);
+    if(!trayUp(s)){L.push(`${pre}[0000:${b}]---01.0-[${bb}-${sb}]--`);return}
+    const head=`${pre}[0000:${b}]---01.0-[${bb}-${sb}]----00.0-[${hex2(SWB[s]+1)}-${sb}]--`,pad=' |'+' '.repeat(head.length-2);
+    for(let k=0;k<5;k++){
+      const name=k<4?`NVIDIA Corporation GPU-X 80GB${F()==='fob7'&&s*4+k===7?' (rev ff)':''}`:'Generic Corp. 400GbE RDMA NIC';
+      L.push(`${k===0?head:pad}${k===4?'\\-':'+-'}0${k}.0-[${hex2(SWB[s]+2+k)}]----00.0  ${name}`);
+    }
+  });
+  L.push(' \\-[0000:00]-+-00.0  Generic Corp. Root Complex','             +-01.0-[01]----00.0  Generic Corp. NVMe SSD 3.84TB','             +-02.0-[02]----00.0  Generic Corp. NVMe SSD 3.84TB','             +-03.0-[03]----00.0  Generic Corp. OCP 3.0 2x100GbE','             \\-04.0-[04]----00.0  Generic Corp. BMC Graphics');
+  return L.join('\n');
+}
+function lspciCmd(a){
+  if(a.some(x=>/^-[a-z]*t/.test(x)))return lspciTree();
+  let devs=pciDevs();
+  const si=a.indexOf('-s');
+  if(si>=0){
+    const q=(a[si+1]||'').toLowerCase().replace(/^0000:/,'');
+    if(!q)return'lspci: option requires an argument -- \'s\'';
+    devs=devs.filter(d=>d.bdf===q||(!q.includes('.')&&d.bdf.startsWith(q.includes(':')?q:q+':')));
+    if(!devs.length)return'';
+  }
+  if(a.some(x=>/^-v+$/.test(x)))return devs.map(d=>lspciV(d)).join('\n\n');
+  if(a.includes('-k'))return devs.map(d=>d.bdf+' '+d.desc+'\n\tKernel driver in use: '+({rp:'pcieport',up:'pcieport',dn:'pcieport',gpu:'nvidia',nic:'rdma_nic',nvme:'nvme',fe:'eth_nic',vga:'bmc_drm'}[d.kind]||'none')).join('\n');
+  return devs.map(d=>d.bdf+' '+d.desc).join('\n');
+}
+
+/* ================= nvidia-smi ================= */
+const SMIV='570.133.20';
+function pickGpus(a){
+  const ii=a.findIndex(x=>x==='-i'||x==='--id'||x.startsWith('--id='));
+  const vis=visGpus();
+  if(ii<0)return{gs:vis};
+  const v=a[ii].startsWith('--id=')?a[ii].slice(5):a[ii+1];
+  if(!v)return{err:'Option -i requires an argument.'};
+  const gs=[];
+  for(const t of v.split(',')){
+    if(t.includes(':')){
+      const key=t.toLowerCase().split(':').slice(-2).join(':'),full=key.includes('.')?key:key+'.0';
+      const g=[...Array(16).keys()].find(x=>gBdf(x)===full);
+      if(g==null||!present(g))return{err:'No devices were found'};
+      if(!smiOk(g))return{err:`Unable to determine the device handle for GPU0000:${gBdf(g).toUpperCase()}: Unknown Error`};
+      gs.push(g);
+    }else{const n=parseInt(t,10);if(isNaN(n)||n<0||n>=vis.length)return{err:'No devices were found'};gs.push(vis[n])}
+  }
+  return{gs};
+}
+function smiSummary(){
+  const L=[],b='+'+'-'.repeat(41)+'+'+'-'.repeat(24)+'+'+'-'.repeat(22)+'+';
+  if(F()==='fob7')L.push('Unable to determine the device handle for GPU0000:35:00.0: Unknown Error');
+  L.push(dateLine(),'+'+'-'.repeat(89)+'+','| '+`NVIDIA-SMI ${SMIV}             Driver Version: ${SMIV}     CUDA Version: 12.8`.padEnd(88)+'|',
+    '|'+'-'.repeat(41)+'+'+'-'.repeat(24)+'+'+'-'.repeat(22)+'|',
+    '|'+' GPU  Name                 Persistence-M'.padEnd(41)+'|'+' Bus-Id          Disp.A'.padEnd(24)+'|'+' Volatile Uncorr. ECC'.padEnd(22)+'|',
+    '|'+' Fan  Temp   Perf          Pwr:Usage/Cap'.padEnd(41)+'|'+'           Memory-Usage'.padEnd(24)+'|'+' GPU-Util  Compute M.'.padEnd(22)+'|',
+    '|'+'='.repeat(41)+'+'+'='.repeat(24)+'+'+'='.repeat(22)+'|');
+  visGpus().forEach((g,i)=>{
+    const ecc=(F()==='remap3'&&g===3&&!W.remapApplied)?1:0;
+    L.push('|'+(' '+String(i).padStart(3)+'  GPU-X 80GB').padEnd(37)+'On  |'+('   00000000:'+gBdf(g).toUpperCase()+' Off').padEnd(24)+'|'+String(ecc).padStart(21)+' |');
+    L.push('|'+(' N/A   '+gpuTemp(g)+'C    P0').padEnd(25)+(gpuPower(g)+'W /  700W').padStart(15)+' |'+((loaded()?'76212MiB':'1MiB')+' /  81559MiB').padStart(23)+' |'+(loaded()?'100%':'0%').padStart(8)+'      Default |');
+    L.push(b);
+  });
+  return L.join('\n');
+}
+const QF={
+  'index':(g,i)=>i,'name':()=>'GPU-X 80GB','pci.bus_id':g=>'00000000:'+gBdf(g).toUpperCase(),'serial':g=>serial(g),'uuid':g=>uuid(g),'vbios_version':g=>vbios(g),
+  'temperature.gpu':g=>gpuTemp(g),'power.draw':g=>gpuPower(g).toFixed(2)+' W','utilization.gpu':()=>loaded()?'100 %':'0 %',
+  'pcie.link.gen.current':g=>gpuLink(g).gen,'pcie.link.gen.max':()=>5,'pcie.link.width.current':g=>gpuLink(g).w,'pcie.link.width.max':()=>16,
+  'clocks_event_reasons.active':g=>'0x'+throttle(g).toString(16).padStart(16,'0'),'clocks_throttle_reasons.active':g=>'0x'+throttle(g).toString(16).padStart(16,'0'),
+  'ecc.errors.uncorrected.volatile.total':g=>(F()==='remap3'&&g===3&&!W.remapApplied)?1:0,'ecc.errors.corrected.volatile.total':()=>0,
+  'remapped_rows.pending':g=>(remapPending()&&g===3)?'Yes':'No','remapped_rows.failure':()=>'No'
+};
+function smiQuery(a,gs){
+  const q=a.find(x=>x.startsWith('--query-gpu='));
+  const fields=q.slice(12).split(',').map(s=>s.trim()).filter(Boolean);
+  const bad=fields.find(f=>!QF[f]);
+  if(bad)return`Field "${bad}" is not a valid field to query.`;
+  const vis=visGpus();
+  const head=fields.map(f=>f==='power.draw'?'power.draw [W]':f==='temperature.gpu'?'temperature.gpu':f).join(', ');
+  return[head,...gs.map(g=>fields.map(f=>QF[f](g,vis.indexOf(g))).join(', '))].join('\n');
+}
+function smiQ(g,want){
+  const L=gpuLink(g),t=throttle(g),A=x=>x?'Active':'Not Active';
+  const ueV=(F()==='remap3'&&g===3&&!W.remapApplied)?1:0, ueA=(F()==='remap3'&&g===3)?1:0;
+  const P=(k,v,ind=8)=>' '.repeat(ind)+k.padEnd(42-ind)+': '+v;
+  const sec={
+    PCI:['    PCI',P('Bus Id','00000000:'+gBdf(g).toUpperCase()),'        GPU Link Info','            PCIe Generation',P('Max',5,16),P('Current',L.gen,16),'            Link Width',P('Max','16x',16),P('Current',L.w+'x',16)],
+    PERFORMANCE:[P('Performance State','P0',4),'    Clocks Event Reasons',P('Idle',A(t&1)),P('Applications Clocks Setting','Not Active'),P('SW Power Cap',A(t&4)),P('HW Slowdown',A(t&8)),P('HW Thermal Slowdown',A(t&0x40),12),P('HW Power Brake Slowdown','Not Active',12),P('Sync Boost','Not Active'),P('SW Thermal Slowdown',A(t&0x20)),P('Display Clock Setting','Not Active')],
+    ECC:['    ECC Mode',P('Current','Enabled'),P('Pending','Enabled'),'    ECC Errors','        Volatile',P('SRAM Correctable',0,12),P('SRAM Uncorrectable',0,12),P('DRAM Correctable',0,12),P('DRAM Uncorrectable',ueV,12),'        Aggregate',P('SRAM Correctable',0,12),P('SRAM Uncorrectable',0,12),P('DRAM Correctable',0,12),P('DRAM Uncorrectable',ueA,12)],
+    ROW_REMAPPER:['    Remapped Rows',P('Correctable Error',0),P('Uncorrectable Error',(F()==='remap3'&&g===3&&W.remapApplied)?1:0),P('Pending',(remapPending()&&g===3)?'Yes':'No'),P('Remapping Failure Occurred','No'),'        Bank Remap Availability Histogram',P('Max',((F()==='remap3'&&g===3&&W.remapApplied)?639:640)+' bank(s)',12),P('High',((F()==='remap3'&&g===3&&W.remapApplied)?1:0)+' bank(s)',12),P('Partial','0 bank(s)',12),P('Low','0 bank(s)',12),P('None','0 bank(s)',12)],
+    TEMPERATURE:['    Temperature',P('GPU Current Temp',gpuTemp(g)+' C'),P('GPU Shutdown Temp','92 C'),P('GPU Slowdown Temp','87 C'),P('GPU Max Operating Temp','85 C')],
+    POWER:['    GPU Power Readings',P('Power Draw',gpuPower(g).toFixed(2)+' W'),P('Current Power Limit','700.00 W'),P('Max Power Limit','700.00 W')]
+  };
+  const out=['GPU 00000000:'+gBdf(g).toUpperCase()];
+  if(!want)out.push(P('Product Name','GPU-X 80GB',4),P('Serial Number',serial(g),4),P('GPU UUID',uuid(g),4),P('VBIOS Version',vbios(g),4));
+  (want||Object.keys(sec)).forEach(k=>out.push(...sec[k]));
+  return out.join('\n');
+}
+function smiCmd(a){
+  if(a.includes('-h')||a.includes('--help'))return'nvidia-smi [-L] [-q [-i ID] [-d ECC,ROW_REMAPPER,PERFORMANCE,TEMPERATURE,POWER]]\n           [--query-gpu=FIELDS --format=csv] [topo -m] [nvlink -s|-e [-i ID]] [-r -i ID]';
+  if(a.includes('topo'))return smiTopo();
+  const p=pickGpus(a);if(p.err)return p.err;
+  if(a.includes('-L'))return p.gs.map(g=>`GPU ${visGpus().indexOf(g)}: GPU-X 80GB (UUID: ${uuid(g)})`).join('\n');
+  if(a.includes('nvlink'))return smiNvlink(a,p.gs);
+  if(a.includes('-r')||a.includes('--gpu-reset')){
+    if(!a.some(x=>x==='-i'||x.startsWith('--id')))return'Resetting every GPU at once is not allowed here. Use -i <index> for the drained GPU.';
+    const g=p.gs[0];
+    if(loaded())return`GPU 00000000:${gBdf(g).toUpperCase()} is currently in use by another process.\n1 device is currently being used by one or more other processes (e.g., a compute job). Stop the load first.`;
+    if(F()==='remap3'&&g===3)W.remapApplied=true;
+    return`GPU 00000000:${gBdf(g).toUpperCase()} was successfully reset.\nAll done.`;
+  }
+  if(a.some(x=>x.startsWith('--query-gpu=')))return smiQuery(a,p.gs);
+  if(a.includes('-q')||a.includes('--query')){
+    const di=a.findIndex(x=>x==='-d'||x.startsWith('--display='));
+    let want=null;
+    if(di>=0){
+      want=(a[di].startsWith('--display=')?a[di].slice(10):(a[di+1]||'')).toUpperCase().split(',').filter(Boolean);
+      const okK=['PCI','PERFORMANCE','ECC','ROW_REMAPPER','TEMPERATURE','POWER'],badK=want.find(k=>!okK.includes(k));
+      if(badK||!want.length)return`Invalid display option "${badK||''}". Supported here: ${okK.join(', ')}`;
+    }
+    const head=['==============NVSMI LOG==============','',`Timestamp                                 : ${dateLine()}`,`Driver Version                            : ${SMIV}`,'CUDA Version                              : 12.8','',`Attached GPUs                             : ${visGpus().length}`];
+    return head.join('\n')+'\n'+p.gs.map(g=>smiQ(g,want)).join('\n\n');
+  }
+  return smiSummary();
+}
+function smiTopo(){
+  const gs=visGpus(),nics=[0,1,2,3].filter(trayUp);
+  const cols=[...gs.map((g,i)=>({t:'GPU'+i,g,s:sw(g)})),...nics.map((n,i)=>({t:'NIC'+i,n,s:n}))];
+  const rel=(a,b)=>{if(a===b)return'X';if(a.g!=null&&b.g!=null&&a.s===b.s)return'NV'+nvCount(a.g,b.g);if(a.s===b.s)return'PIX';return(a.s<2)===(b.s<2)?'NODE':'SYS'};
+  const L=['        '+cols.map(c=>c.t.padEnd(6)).join('')+'CPU Affinity    NUMA Affinity'];
+  cols.forEach(r=>L.push(r.t.padEnd(8)+cols.map(c=>rel(r,c).padEnd(6)).join('')+(r.g!=null?(r.s<2?'0-63,128-191    0':'64-127,192-255  1'):'')));
+  L.push('','Legend:','','  X    = Self','  SYS  = Connection traversing PCIe as well as the SMP interconnect between NUMA nodes (e.g., QPI/UPI)','  NODE = Connection traversing PCIe as well as the interconnect between PCIe Host Bridges within a NUMA node','  PHB  = Connection traversing PCIe as well as a PCIe Host Bridge (typically the CPU)','  PXB  = Connection traversing multiple PCIe bridges (without traversing the PCIe Host Bridge)','  PIX  = Connection traversing at most a single PCIe bridge','  NV#  = Connection traversing a bonded set of # NVLinks','','NIC Legend:','');
+  nics.forEach((n,i)=>L.push(`  NIC${i}: nic${n}`));
+  return L.join('\n');
+}
+function smiNvlink(a,gs){
+  const e=a.includes('-e'),L=[];
+  gs.forEach(g=>{
+    L.push(`GPU ${visGpus().indexOf(g)}: GPU-X 80GB (UUID: ${uuid(g)})`);
+    for(let l=0;l<6;l++){
+      if(e){const bad=F()==='nvl5'&&(g===5||g===6)&&l===2;L.push(`\t Link ${l}: Replay Errors: 0`,`\t Link ${l}: Recovery Errors: ${bad?37:0}`,`\t Link ${l}: CRC Errors: ${bad?1452:0}`)}
+      else L.push(`\t Link ${l}: ${nvUp(g,l)?'26.562 GB/s':'<inactive>'}`);
+    }
+  });
+  return L.join('\n');
+}
+
+/* ================= kernel log ================= */
+function dmesgOut(){
+  const L=['[    0.000000] Linux version 6.8.0-diag (builder@diag) #1 SMP PREEMPT_DYNAMIC',
+  '[    0.412311] ACPI: PCI Root Bridge [PC00] (domain 0000 [bus 00-7f])','[    0.418702] ACPI: PCI Root Bridge [PC08] (domain 0000 [bus 80-ff])'];
+  for(let s=0;s<4;s++){
+    L.push(`[    1.${String(902+s*31).padStart(6,'0')}] pci 0000:${RP[s]}: [1d0f:5a01] type 01 class 0x060400 PCIe Root Port`);
+    if(trayUp(s))L.push(`[    2.${String(110+s*44).padStart(6,'0')}] pci 0000:${upBdf(s)}: [1d0f:5b20] type 01 class 0x060400 PCIe Switch Upstream Port`);
+  }
+  if(F()==='cbl1-x8')L.push('[    3.402210] pci 0000:30:00.0: 252.060 Gb/s available PCIe bandwidth, limited by 32.0 GT/s PCIe x8 link at 0000:2f:01.0 (capable of 504.120 Gb/s with 32.0 GT/s PCIe x16 link)');
+  L.push('[    9.881020] EDAC MC0: Giving out device to module skx_edac controller Skylake Socket#0 IMC#0','[   12.904551] nvidia: loading out-of-tree module taints kernel.',`[   14.120988] NVRM: loading NVIDIA UNIX Open Kernel Module for x86_64  ${SMIV}`,'[   15.022410] nvidia-nvlink: Nvlink Core is being initialized');
+  [0,1,2,3].filter(trayUp).forEach(s=>L.push(`[   18.${String(330+s*7).padStart(6,'0')}] rdma_nic 0000:${nBdf(s)}: nic${s}: link up, 400Gbps`));
+  const f=F();
+  if(f==='cbl1-x8')L.push('[  611.552301] pcieport 0000:2f:01.0: AER: Correctable error message received from 0000:2f:01.0','[  611.552318] pcieport 0000:2f:01.0: PCIe Bus Error: severity=Correctable, type=Physical Layer, (Receiver ID)','[  611.552321] pcieport 0000:2f:01.0:   device [1d0f:5a01] error status/mask=00000041/00002000','[  611.552324] pcieport 0000:2f:01.0:    [ 0] RxErr                  (First)','[  611.552326] pcieport 0000:2f:01.0:    [ 6] BadTLP');
+  if(f==='fob7')L.push('[ 2467.118230] pcieport 0000:31:03.0: AER: Uncorrected (Fatal) error received: 0000:31:03.0','[ 2467.118244] pcieport 0000:31:03.0: PCIe Bus Error: severity=Uncorrected (Fatal), type=Data Link Layer, (Receiver ID)','[ 2467.118251] pcieport 0000:31:03.0:    [ 5] SDES                   (First)','[ 2467.120010] NVRM: Xid (PCI:0000:35:00): 79, pid=\'<unknown>\', name=<unknown>, GPU has fallen off the bus.','[ 2467.120015] NVRM: GPU 0000:35:00.0: GPU has fallen off the bus.');
+  if(f==='remap3')L.push('[ 1834.554120] NVRM: Xid (PCI:0000:15:00): 48, pid=8812, name=python3, An uncorrectable double bit error (DBE) has been detected on GPU in the framebuffer at partition 6, subpartition 0.','[ 1834.554200] NVRM: Xid (PCI:0000:15:00): 63, pid=8812, name=python3, Row Remapper: New row (0x00000000000a42c0) marked for remapping, reset gpu to activate.');
+  if(f==='nvl5')L.push('[ 3120.004411] NVRM: Xid (PCI:0000:33:00): 74, pid=9921, name=all_reduce_perf, NVLink: fatal error detected on link 2(0x0, 0x0, 0x10000, 0x0, 0x0, 0x0, 0x0)','[ 3120.004480] NVRM: Xid (PCI:0000:34:00): 74, pid=9921, name=all_reduce_perf, NVLink: fatal error detected on link 2(0x0, 0x0, 0x10000, 0x0, 0x0, 0x0, 0x0)');
+  if(f==='dimm-ce')L.push('[10811.220145] EDAC MC1: 312 CE memory read error on CPU_SrcID#1_MC#0_Chan#2_DIMM#0 (channel:2 slot:0 page:0x3f21a0 offset:0x400 grain:32 syndrome:0x0)','[10811.220190] mce: [Hardware Error]: Machine check events logged','[11942.700310] EDAC MC1: 1562 CE memory read error on CPU_SrcID#1_MC#0_Chan#2_DIMM#0 (channel:2 slot:0 page:0x3f2208 offset:0xc40 grain:32 syndrome:0x0)');
+  if(f==='xid13')L.push('[ 5520.110231] NVRM: Xid (PCI:0000:93:00): 31, pid=22710, name=train.py, Ch 00000008, intr 00000000. MMU Fault: ENGINE GRAPHICS GPCCLIENT_T1_0 faulted @ 0x7f3a_1c000000. Fault is of type FAULT_PDE ACCESS_TYPE_VIRT_READ','[ 5520.110902] NVRM: Xid (PCI:0000:93:00): 13, pid=22710, name=train.py, Graphics SM Warp Exception on (GPC 2, TPC 1, SM 0): Out Of Range Address','[ 5520.111020] NVRM: Xid (PCI:0000:93:00): 43, pid=22710, name=train.py, Ch 00000008');
+  return L.join('\n');
+}
+
+/* ================= ipmitool ================= */
+function selLines(t){
+  const base=t==='cmc'?['   1 | 11/03/2026 | 21:57:40 | Event Logging Disabled #0x07 | Log area reset/cleared | Asserted','   2 | 11/03/2026 | 21:58:12 | System Event #0x83 | Timestamp Clock Sync | Asserted']
+    :['   1 | 11/03/2026 | 21:58:02 | Event Logging Disabled #0x07 | Log area reset/cleared | Asserted','   2 | 11/03/2026 | 22:01:15 | System Boot Initiated #0x01 | Initiated by power up | Asserted','   3 | 11/03/2026 | 22:03:40 | OS Boot #0x02 | C: boot completed | Asserted'];
+  if(W.selCleared[t])return['   1 | '+dateLine().slice(4,10)+' | --:--:-- | Event Logging Disabled #0x07 | Log area reset/cleared | Asserted'];
+  const f=F(),add=[];
+  if(t==='bmc'){
+    if(f==='dimm-ce')add.push('Memory #0xe2 | Correctable ECC | Asserted | P1-DIMM-C','Memory #0xe2 | Correctable ECC logging limit reached | Asserted | P1-DIMM-C');
+    if(f==='fob7')add.push('Critical Interrupt #0x1c | Bus Uncorrectable error | Asserted | PCIe 31:03.0');
+    if(f==='cbl1-x8')add.push('Critical Interrupt #0x1c | Bus Correctable error | Asserted | PCIe 2f:01.0');
+  }else{
+    if(f==='fan5')add.push('Fan #0x45 FAN5 | Lower Critical going low | Asserted','Temperature #0x5b GPU10 | Upper Non-critical going high | Asserted','Temperature #0x5c GPU11 | Upper Non-critical going high | Asserted');
+    if(f==='psu3-ac')add.push('Power Supply #0x63 PSU3 | Power Supply AC lost | Asserted','Power Unit #0x30 | Redundancy Lost | Asserted');
+    if(f==='psw2-cable')add.push('Cable / Interconnect #0x72 P2_UPLINK | Connected | Deasserted');
+  }
+  const times=['02:12:31','02:19:04','02:19:06'];
+  return base.concat(add.map((x,i)=>`${String(base.length+i+1).padStart(4)} | 11/04/2026 | ${times[i]||'03:41:09'} | ${x}`));
+}
+function sdrLines(t){
+  const r=(n,v,s)=>n.padEnd(17)+'| '+String(v).padEnd(18)+'| '+s,f=F(),L=[];
+  if(t==='bmc'){
+    L.push(r('Inlet Temp','23 degrees C','ok'),r('CPU0 Temp',(loaded()?61:47)+' degrees C','ok'),r('CPU1 Temp',(loaded()?63:49)+' degrees C','ok'),r('P0 DIMM Temp','39 degrees C','ok'),r('P1 DIMM Temp','41 degrees C','ok'));
+    for(let i=0;i<6;i++)L.push(r('FAN'+i,hfanRpm()+' RPM','ok'));
+    L.push(r('PSU0 Status','0x01','ok'),r('PSU1 Status','0x01','ok'),r('Total Power',(loaded()?1450:1180)+' Watts','ok'));
+  }else{
+    L.push(r('Inlet Temp','24 degrees C','ok'));
+    for(let s=0;s<4;s++)L.push(r('PSW'+s+' Temp',pswTemp(s)+' degrees C','ok'));
+    for(let g=0;g<16;g++){const T=gpuTemp(g);L.push(r('GPU'+g+' Temp',T+' degrees C',T>=87?'cr':T>=80?'nc':'ok'))}
+    for(let i=0;i<8;i++){const v=jfanRpm(i);L.push(r('FAN'+i,v+' RPM',v<500?'cr':'ok'))}
+    for(let i=0;i<6;i++){const v=jpsuIn(i);L.push(r('PSU'+i+' Input',v+' Volts',v<180?'cr':'ok'))}
+    L.push(r('PSU Redundancy',f==='psu3-ac'?'Redundancy Lost':'Fully Redundant',f==='psu3-ac'?'cr':'ok'));
+    L.push(r('P2_UPLINK Cable',f==='psw2-cable'?'Not connected':'Connected',f==='psw2-cable'?'cr':'ok'));
+    L.push(r('Total Power',(loaded()?10900:2350)+' Watts','ok'));
+  }
+  return L;
+}
+function ipmiCmd(a){
+  const hi=a.indexOf('-H'),host=hi>=0?(a[hi+1]||''):'';
+  const t=/jb01|cmc/i.test(host)?'cmc':'bmc';
+  if(hi>=0&&!/jb01|hn01|bmc|cmc/i.test(host))return`Error: Unable to establish IPMI v2 / RMCP+ session to ${host}`;
+  const rest=a.filter((x,i)=>!['-I','-H','-U','-P'].includes(a[i-1])&&!['-I','-H','-U','-P'].includes(x)).slice(1);
+  const sub=rest[0]||'';
+  if(sub==='sel'){
+    if(rest[1]==='clear'){W.selCleared[t]=true;return'Clearing SEL.  Please allow a few seconds to erase.\n# Evidence gone. In real life save it first: ipmitool sel save <file>'}
+    if(rest[1]==='save')return'Saving SEL to '+(rest[2]||'sel.txt')+'... done';
+    return selLines(t).join('\n');
+  }
+  if(sub==='sdr'||sub==='sensor'){
+    let L=sdrLines(t);
+    const ti=rest.indexOf('type');
+    if(ti>=0){
+      const ty=(rest[ti+1]||'').toLowerCase();
+      const m=ty.startsWith('fan')?/^FAN/:ty.startsWith('temp')?/Temp/:ty.includes('power')?/^PSU/:ty.startsWith('cable')?/Cable/:null;
+      if(!m)return'Sensor types: Fan, Temperature, "Power Supply", Cable';
+      L=L.filter(l=>m.test(l));
+    }
+    return L.join('\n');
+  }
+  if(sub==='fru'){
+    const L=['FRU Device Description : Builtin FRU Device (ID 0)',` Board Mfg             : Generic Corp.`,` Board Product         : ${t==='cmc'?'JBOG midplane 16G':'Head node mainboard'}`,` Board Serial          : ${t==='cmc'?'JB01M2611043':'HN01B2610877'}`,` Product Name          : ${t==='cmc'?'JB-01 16-GPU JBOG':'HN-01 head node'}`,` Product Serial        : ${t==='cmc'?'JB01-260411':'HN01-260409'}`];
+    if(t==='cmc')for(let g=0;g<16;g++)L.push('',`FRU Device Description : GPU${g} (ID ${16+g})`,` Product Name          : GPU-X 80GB`,` Product Serial        : ${serial(g)}`);
+    return L.join('\n');
+  }
+  if(sub==='chassis'){
+    if(rest[1]==='power')return rest[2]==='status'||!rest[2]?'Chassis Power is on':'# Use the case decision for physical actions on this bench. Power state unchanged.';
+    return['System Power         : on','Power Overload       : false','Power Interlock      : inactive','Main Power Fault     : false','Power Control Fault  : false','Power Restore Policy : always-off','Last Power Event     : ','Chassis Intrusion    : inactive','Front-Panel Lockout  : inactive','Drive Fault          : false','Cooling/Fan Fault    : '+(t==='cmc'&&F()==='fan5')].join('\n');
+  }
+  if(sub==='mc')return['Device ID                 : 32','Device Revision           : 1',`Firmware Revision         : ${t==='cmc'?'1.08':'2.14'}`,'IPMI Version              : 2.0','Manufacturer Name         : Generic Corp.',`Product Name              : ${t==='cmc'?'JBOG CMC':'HN BMC'}`].join('\n');
+  return'Commands: sel elist|list|save|clear, sdr [type X], sensor, fru print, chassis status, mc info\nTarget the JBOG controller with -H jb01-cmc';
+}
+
+/* ================= diagnostics and load ================= */
+function dcgmTable(r){
+  const n=visGpus().length,f=F();
+  const row=(k,v)=>'| '+k.padEnd(26)+'| '+v.padEnd(55)+'|';
+  const sep='+'+'-'.repeat(27)+'+'+'-'.repeat(56)+'+';
+  const grp=t=>'|-----  '+(t+'  ').padEnd(20,'-')+'+'+'-'.repeat(56)+'|';
+  const L=['Successfully ran diagnostic for group.',sep,row('Diagnostic','Result'),'+'+'='.repeat(27)+'+'+'='.repeat(56)+'+',grp('Metadata'),row('DCGM Version','4.1.1'),row('Driver Version Detected',SMIV),row('GPU Device IDs Detected',`${n} x GPU-X 80GB`),grp('Deployment')];
+  L.push(row('Software',f==='fob7'?'Fail - GPU 0000:35:00.0 inaccessible':remapPending()?'Fail - GPU 3: pending row remap, reset GPU':'Pass'));
+  if(f==='fob7')L.push(row('Warning','Xid 79: GPU has fallen off the bus'));
+  if(r>=2){
+    L.push(grp('Integration'),row('PCIe',f==='cbl1-x8'?'Fail - GPUs: 4, 5, 6, 7':'Pass - All'));
+    if(f==='cbl1-x8')L.push(row('Warning','GPU 4: H2D bandwidth 24.9 GB/s below 40.0 GB/s'));
+    L.push(grp('Hardware'),row('GPU Memory','Pass - All'));
+  }
+  if(r>=3){
+    const th=f==='fan5'?'Fail - GPUs: 10, 11':'Pass - All';
+    L.push(row('Diagnostic','Pass - All'),grp('Stress'),row('Targeted Stress',th));
+    if(f==='fan5')L.push(row('Warning','GPU 10: thermal violations totaling 41.0 s'));
+    L.push(row('Targeted Power',th),row('Memory Bandwidth','Pass - All'));
+  }
+  if(r>=4)L.push(row('Memtest','Pass - All'),row('Pulse Test',f==='fan5'?'Fail - GPUs: 10, 11':'Pass - All'));
+  L.push(sep);
+  return L.join('\n');
+}
+function dcgmCmd(a,pipes){
+  if(a[1]!=='diag')return'Usage: dcgmi diag -r <1|2|3|4>';
+  const r=parseInt(a[a.indexOf('-r')+1],10);
+  if(!(r>=1&&r<=4))return'Error: -r must be 1, 2, 3 or 4';
+  if(r>=2)W.loadUntil=Date.now()+90000;
+  return later([`Running level ${r} diagnostic on ${visGpus().length} GPUs (simulated, shortened)...`,()=>dcgmTable(r)],r===1?500:1300,pipes);
+}
+function burnCmd(a,pipes){
+  const secs=parseInt(a[1],10)||60,hold=Math.max(secs,60)+30;
+  W.loadUntil=Date.now()+hold*1000;
+  return later([`Burning for ${secs} seconds (simulated, sped up). Load stays on for about ${hold} s so you can query the GPUs.`,()=>{
+    const L=[];
+    if(F()==='fob7')L.push('Couldn\'t init a GPU test: Error in "init": CUDA_ERROR_UNKNOWN on device 0000:35:00.0');
+    visGpus().forEach((g,i)=>{const thr=F()==='fan5'&&(g===10||g===11);L.push(`GPU ${String(i).padStart(2)}: OK   ${thr?'41120':'53980'} Gflop/s   temp ${gpuTemp(g)}C${thr?'   clocks reduced':''}`)});
+    L.push(`Tested ${visGpus().length} GPUs: ${F()==='fob7'?'1 could not be initialised':'all OK'}`);
+    return L.join('\n');
+  }],900,pipes);
+}
+function ncclCmd(a,pipes){
+  const gi=a.indexOf('-g'),want=gi>=0?(parseInt(a[gi+1],10)||1):1,n=visGpus().length;
+  if(want>n)return`hn-01: Test CUDA failure common.cu:1050 'invalid device ordinal'\n # ${want} GPUs requested, ${n} visible to CUDA`;
+  W.loadUntil=Date.now()+90000;
+  let base=F()==='cbl1-x8'?24.7:F()==='nvl5'?35.0:38.6;
+  if(want<16)base=base*(0.6+0.4*want/16);
+  const fac=want>1?2*(want-1)/want:1;
+  return later([`# nThread 1 nGpus ${want} minBytes 1073741824 maxBytes 8589934592 step: 2(factor) warmup iters: 5 iters: 20 validation: 1`,()=>{
+    const L=['#','#                                                              out-of-place                       in-place','#       size         count      type   redop    root     time   algbw   busbw #wrong     time   algbw   busbw #wrong','#        (B)    (elements)                               (us)  (GB/s)  (GB/s)            (us)  (GB/s)  (GB/s)'];
+    let sum=0;
+    [1,2,4,8].forEach((gb,i)=>{
+      const size=gb*1073741824,bus=base*[0.96,0.98,0.99,1][i]+noise(0.3),alg=bus/fac,us=size/(alg*1e9)*1e6;sum+=bus;
+      const c=(us.toFixed(0)).padStart(8)+'  '+alg.toFixed(2).padStart(6)+'  '+bus.toFixed(2).padStart(6)+'      0';
+      L.push(String(size).padStart(12)+String(size/4).padStart(14)+'     float     sum      -1'+c+c);
+    });
+    L.push('# Out of bounds values : 0 OK',`# Avg bus bandwidth    : ${(sum/4).toFixed(2)}`,'#',`# Site baseline for this config: >= 38.0 GB/s busbw at 8 GB (16 GPUs)`);
+    return L.join('\n');
+  }],1200,pipes);
+}
+function ibCmd(a,pipes){
+  const di=a.indexOf('-d'),dev=di>=0?a[di+1]:'nic0',m=String(dev).match(/^nic(\d)$/);
+  if(!m)return`Couldn't get device ${dev}. Devices on this node: nic0, nic1, nic2, nic3`;
+  const s=+m[1];if(s>3)return`Couldn't get device ${dev}.`;
+  if(!trayUp(s))return` Couldn't get context for the device nic${s} (device not present)`;
+  const cu=a.find(x=>x.startsWith('--use_cuda'));
+  let cg=null,bw=391.85;
+  if(cu){
+    cg=parseInt((cu.split('=')[1]||'0'),10)||0;
+    const g=visGpus()[cg];if(g==null)return`CUDA device ${cg} not found`;
+    if(F()==='acs')bw=176.4;
+    if(sw(g)!==s)bw=Math.min(bw,286.2);
+  }
+  bw+=noise(1);
+  return later([`RDMA_Write BW test from nic${s} to hn-02 using ${cu?'GPU memory (CUDA device '+cg+')':'host memory'}...`,()=>['---------------------------------------------------------------------------------------','                    RDMA_Write BW Test',` Dual-port       : OFF          Device         : nic${s}`,' Number of qps   : 1            Transport type : IB',' Connection type : RC           Using SRQ      : OFF',cu?` CUDA device     : ${cg} (PCIe ${gBdf(visGpus()[cg])})`:' Memory          : host','---------------------------------------------------------------------------------------',' #bytes     #iterations    BW peak[Gb/sec]    BW average[Gb/sec]   MsgRate[Mpps]',` 65536      5000             ${(bw+0.4).toFixed(2).padStart(6)}             ${bw.toFixed(2).padStart(6)}              ${(bw*1e9/8/65536/1e6).toFixed(6)}`,'---------------------------------------------------------------------------------------',`# line rate 400 Gb/s; expect > 380 Gb/s host or same-tray GPU memory`].join('\n')],900,pipes);
+}
+function lldpOut(){
+  const sep='-------------------------------------------------------------------------------';
+  const L=[sep,'LLDP neighbors:',sep,'Interface:    eno1, via: LLDP','  Chassis:','    SysName:      fe-r07-a','  Port:','    PortDescr:    Ethernet1/33',sep];
+  [0,1,2,3].filter(trayUp).forEach(s=>L.push(`Interface:    ens${s+1}np0 (nic${s}), via: LLDP`,'  Chassis:','    SysName:      leaf-r07-a','  Port:',`    PortDescr:    ${leafPort(s)}`,sep));
+  return L.join('\n');
+}
+function edacOut(){
+  const L=[];
+  for(let c=0;c<2;c++){
+    L.push(`mc${c}: 0 Uncorrected Errors with no DIMM info`,`mc${c}: 0 Corrected Errors with no DIMM info`);
+    for(let ch=0;ch<8;ch++)L.push(`mc${c}: csrow${ch}: 0 Uncorrected Errors`,`mc${c}: csrow${ch}: CPU_SrcID#${c}_MC#${ch>>2}_Chan#${ch}_DIMM#0: ${dimmCE(c,ch)} Corrected Errors`);
+  }
+  return L.join('\n');
+}
+function rasOut(){
+  const L=[];
+  if(F()==='dimm-ce')L.push('Memory controller events:','1 2026-11-04 03:17:52 +0000 312 Corrected error(s): memory read error at CPU_SrcID#1_MC#0_Chan#2_DIMM#0 location: 1:0:2:-1','2 2026-11-04 03:41:09 +0000 1562 Corrected error(s): memory read error at CPU_SrcID#1_MC#0_Chan#2_DIMM#0 location: 1:0:2:-1');
+  else L.push('No Memory errors.');
+  if(F()==='cbl1-x8')L.push('','PCIe AER events:','1 2026-11-04 08:10:11 +0000 Corrected error: Receiver Error at 0000:2f:01.0','2 2026-11-04 08:10:11 +0000 Corrected error: Bad TLP at 0000:2f:01.0');
+  else if(F()==='fob7')L.push('','PCIe AER events:','1 2026-11-04 00:41:07 +0000 Fatal error: Surprise Down Error at 0000:31:03.0');
+  else L.push('No PCIe AER errors.');
+  return L.join('\n');
+}
+function catCmd(a){
+  const p=a[1]||'',m=p.match(/^\/sys\/bus\/pci\/devices\/0000:([0-9a-f]{2}:[0-9a-f]{2}\.\d)\/(current|max)_link_(speed|width)$/i);
+  if(!m)return`cat: ${p}: No such file or directory`;
+  const d=pciDevs().find(x=>x.bdf===m[1].toLowerCase());
+  if(!d)return`cat: ${p}: No such file or directory`;
+  let ln={gen:5,w:16},cap={gen:5,w:16};
+  if(['nvme','fe','vga','hb'].includes(d.kind)){ln={gen:4,w:4};cap={gen:4,w:4}}
+  if(d.kind==='rp'||d.kind==='up')ln=upLink(d.s);
+  if(d.kind==='gpu'){if(F()==='fob7'&&d.g===7)return'cat: read error: No such device';ln=gpuLink(d.g)}
+  if(d.kind==='dn'&&d.k<4){const gl=gpuLink(d.s*4+d.k);ln=gl.dead?{gen:1,w:0}:gl}
+  const L=m[2]==='max'?cap:ln;
+  return m[3]==='speed'?`${(+GT[L.down?1:L.gen]).toFixed(1)} GT/s PCIe`:String(L.down?0:L.w);
+}
+const HELP=`Commands on this bench (pipes to grep, head, tail and wc work):
+  Inventory   lspci [-tv] [-vvv] [-s BDF] [-k]   nvidia-smi [-L]   nvme list   lscpu   free -g
+  GPU         nvidia-smi -q [-i ID] [-d ECC,ROW_REMAPPER,PERFORMANCE,TEMPERATURE,POWER,PCI]
+              nvidia-smi --query-gpu=FIELDS --format=csv     nvidia-smi topo -m
+              nvidia-smi nvlink -s|-e [-i ID]                nvidia-smi -r -i ID
+  Logs        dmesg   journalctl -k   edac-util -v   ras-mc-ctl --errors
+  Controllers ipmitool sel elist | sdr [type Fan|Temperature|"Power Supply"|Cable] | fru print | chassis status | mc info
+              add -H jb01-cmc for the JBOG controller (default is the head node BMC)
+  Load/tests  dcgmi diag -r 1|2|3|4   gpu_burn 60   all_reduce_perf -b 1G -e 8G -f 2 -g 16
+              ib_write_bw -d nicN [--use_cuda=GPU]   lldpctl   ip -br link
+  sysfs       cat /sys/bus/pci/devices/0000:BB:DD.F/current_link_width (or _speed, max_link_*)
+  Other       history  clear  hostname  uptime  date  reboot
+Query fields: index, name, pci.bus_id, serial, uuid, vbios_version, temperature.gpu, power.draw,
+  utilization.gpu, pcie.link.gen.current, pcie.link.gen.max, pcie.link.width.current, pcie.link.width.max,
+  clocks_event_reasons.active, ecc.errors.uncorrected.volatile.total, remapped_rows.pending`;
+function exec(raw,pipes){
+  const a=args(raw),c=(a[0]||'').replace(/^\.\//,'');
+  switch(c){
+    case'help':case'?':return HELP;
+    case'clear':conClear();return'';
+    case'lspci':return lspciCmd(a);
+    case'nvidia-smi':return smiCmd(a);
+    case'dmesg':case'journalctl':return dmesgOut();
+    case'ipmitool':return ipmiCmd(a);
+    case'dcgmi':return dcgmCmd(a,pipes);
+    case'gpu_burn':case'gpu-burn':return burnCmd(a,pipes);
+    case'all_reduce_perf':return ncclCmd(a,pipes);
+    case'ib_write_bw':return ibCmd(a,pipes);
+    case'lldpctl':return lldpOut();
+    case'edac-util':return edacOut();
+    case'ras-mc-ctl':return rasOut();
+    case'cat':return catCmd(a);
+    case'echo':{const t=raw.replace(/^\s*echo\s*/,'');if(/\/sys\/bus\/pci\/rescan/.test(t))return F()==='psw2-cable'?'# rescan finished: link behind 0000:8f:01.0 is still down, nothing new found':'';return t.replace(/^["']|["']$/g,'')}
+    case'hostname':return'hn-01';
+    case'whoami':return'root';
+    case'date':return dateLine();
+    case'uptime':return` ${dateLine().slice(11,19)} up  3:22,  1 user,  load average: ${loaded()?'48.12, 31.40, 12.02':'0.12, 0.08, 0.05'}`;
+    case'free':return'               total        used        free      shared  buff/cache   available\nMem:            1007          21         979           0           6         982\nSwap:              0           0           0';
+    case'lscpu':return'Architecture:             x86_64\nCPU(s):                   256\nOn-line CPU(s) list:      0-255\nThread(s) per core:       2\nCore(s) per socket:       64\nSocket(s):                2\nNUMA node(s):             2\nNUMA node0 CPU(s):        0-63,128-191\nNUMA node1 CPU(s):        64-127,192-255';
+    case'nvme':return'Node          Model                    Namespace  Usage                    Format\n/dev/nvme0n1  Generic NVMe SSD 3.84TB  1          3.84 TB /   3.84 TB    512   B +  0 B\n/dev/nvme1n1  Generic NVMe SSD 3.84TB  1          0.21 TB /   3.84 TB    512   B +  0 B';
+    case'ip':return['lo               UNKNOWN        127.0.0.1/8','eno1             UP             10.7.12.41/24',...[0,1,2,3].filter(trayUp).map(s=>`ens${s+1}np0          UP             10.200.${s}.41/31`)].join('\n');
+    case'history':return hist.map((h,i)=>String(i+1).padStart(5)+'  '+h).join('\n');
+    case'reboot':case'shutdown':case'poweroff':
+      W.loadUntil=0;if(F()==='remap3')W.remapApplied=true;
+      return later(['Broadcast message from root@hn-01: The system is going down for reboot NOW! (simulated)',()=>'[  OK  ] Reached target Multi-User System.\nhn-01 login: root'+(F()==='fob7'?'\n# note: after a cold boot all 16 GPUs enumerate again; Xid 79 returns under load':'')],1400,pipes);
+    default:return`bash: ${c}: command not found`;
+  }
+}
+/* console input */
+$('#conForm').addEventListener('submit',e=>{e.preventDefault();const v=$('#conIn').value;$('#conIn').value='';runCmd(v)});
+$('#conIn').addEventListener('keydown',e=>{
+  if(e.key==='ArrowUp'){if(hIdx>0){hIdx--;$('#conIn').value=hist[hIdx]}e.preventDefault()}
+  else if(e.key==='ArrowDown'){if(hIdx<hist.length-1){hIdx++;$('#conIn').value=hist[hIdx]}else{hIdx=hist.length;$('#conIn').value=''}e.preventDefault()}
+  else if(e.key==='l'&&e.ctrlKey){e.preventDefault();conClear()}
+});
+$('#btnConClear').addEventListener('click',conClear);
+const CHIPS=[['help','help'],['lspci | grep nvidia','lspci | grep -i nvidia'],['lspci -tv','lspci -tv'],['nvidia-smi','nvidia-smi'],['nvidia-smi -L','nvidia-smi -L'],['topo -m','nvidia-smi topo -m'],['GPU link + throttle','nvidia-smi --query-gpu=index,pci.bus_id,pcie.link.gen.current,pcie.link.width.current,temperature.gpu,clocks_event_reasons.active --format=csv'],['kernel errors','dmesg | grep -iE "xid|aer|limited by|edac"'],['BMC SEL','ipmitool sel elist'],['CMC SEL','ipmitool -H jb01-cmc sel elist'],['CMC sensors','ipmitool -H jb01-cmc sdr'],['edac-util','edac-util -v'],['dcgmi -r 2','dcgmi diag -r 2'],['dcgmi -r 3','dcgmi diag -r 3'],['gpu_burn 60','gpu_burn 60'],['all_reduce','all_reduce_perf -b 1G -e 8G -f 2 -g 16'],['lldpctl','lldpctl']];
+$('#conChips').innerHTML=CHIPS.map(([l,c])=>`<button type="button" data-cmd="${esc(c)}" title="${esc(c)}">${esc(l)}</button>`).join('');
+$('#conChips').addEventListener('click',e=>{const b=e.target.closest('[data-cmd]');if(b)runCmd(b.dataset.cmd)});
+
+/* ================= cases ================= */
+let caseFilter='all';
+const dots=d=>'●'.repeat(d)+'○'.repeat(3-d);
+function renderCases(){
+  $('#caseList').innerHTML=FAULTS.filter(f=>caseFilter==='all'||f.lvl===caseFilter).map(f=>{
+    const done=!!S.solved[f.id],tx=done?'Root cause: '+f.title:(f.ticket.length>150?f.ticket.slice(0,150).replace(/\s+\S*$/,'')+'…':f.ticket);
+    return`<button type="button" class="tk${done?' done':''}" data-case="${f.id}"><div class="tk-top"><span class="id">${f.inc}</span><span class="tag ${f.lvl}">${f.lvl}</span></div><h4>${esc(f.sym)}</h4><p>${esc(tx)}</p><div class="foot"><span>${dots(f.diff)} difficulty</span>${done?'<span class="solved">Solved</span>':'<span>Open</span>'}</div></button>`;
+  }).join('');
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-case]');if(b)startCase(b.dataset.case)});
+$('#caseFilters').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(!b)return;caseFilter=b.dataset.f;$$('#caseFilters button').forEach(x=>x.setAttribute('aria-pressed',x===b?'true':'false'));renderCases()});
+function renderOpts(){
+  ['q1','q2'].forEach(q=>{
+    $('#'+q).innerHTML=W.opts[q].map((o,i)=>`<button type="button" class="optbtn${W.picks[q]===i?' pick':''}${W.answered&&o.ok?' right':''}" data-q="${q}" data-i="${i}"${W.answered?' disabled':''}><span class="ltr">${LETTERS[i]}</span><span>${esc(o.t)}</span></button>`).join('');
+  });
+}
+function startCase(id,mystery){
+  const f=FBYID[id];if(!f)return;
+  setFault(id);W.mode='case';W.caseId=id;W.hinted=false;W.answered=false;W.picks={q1:null,q2:null};
+  W.opts={q1:shuffle(f.q1.map((t,i)=>({t,ok:i===0}))),q2:shuffle(f.q2.map((t,i)=>({t,ok:i===0})))};
+  $('#casePanel').hidden=false;
+  $('#cTid').textContent=(mystery?'MYSTERY · ':'')+f.inc;
+  $('#cLvl').textContent=f.lvl;$('#cLvl').className='tag '+f.lvl;
+  $('#cMeta').textContent=`Caught at ${f.lvl} · difficulty ${dots(f.diff)}${S.solved[id]?' · solved before, no XP':''}`;
+  $('#cSym').textContent=f.sym;$('#cTicket').textContent=f.ticket;
+  $('#cHint').hidden=true;$('#decideOut').innerHTML='';
+  $('#btnDecide').disabled=false;$('#btnHint').disabled=false;
+  $('#btnHint').textContent=S.solved[id]?'Show a hint':'Show a hint (−20 XP)';
+  renderOpts();
+  W.sel='cpu0';
+  conClear();
+  conPrint(`# ${f.inc} loaded on HN-01 + JB-01: ${f.sym}\n# Investigate with the chips below or type help. Click parts on the topology to inspect them.`,'c-dim');
+  go('bench');refreshBench();
+}
+function leaveCase(){
+  W.mode='sandbox';W.caseId=null;setFault(null);
+  $('#casePanel').hidden=true;$('#faultSel').value='';
+  conPrint('# left the case; bench restored to healthy','c-dim');
+  refreshBench();
+}
+$('#btnAbandon').addEventListener('click',leaveCase);
+$('#faultSel').addEventListener('change',()=>{$('#casePanel').hidden=true;W.caseId=null});
+$('#btnClear').addEventListener('click',()=>{if(W.mode!=='case'){$('#casePanel').hidden=true;W.caseId=null}});
+$('#casePanel').addEventListener('click',e=>{const b=e.target.closest('.optbtn');if(!b||W.answered)return;W.picks[b.dataset.q]=+b.dataset.i;renderOpts()});
+$('#btnHint').addEventListener('click',()=>{
+  const f=FBYID[W.caseId];if(!f||W.hinted)return;
+  W.hinted=true;$('#cHint').hidden=false;$('#cHint').textContent=f.hint;$('#btnHint').disabled=true;
+  if(!S.solved[f.id])award(-20,'hint used');
+});
+$('#btnDecide').addEventListener('click',()=>{
+  const f=FBYID[W.caseId];if(!f||W.answered)return;
+  if(W.picks.q1==null||W.picks.q2==null){$('#decideOut').innerHTML='<div class="fb info">Pick an answer for both questions first.</div>';return}
+  const ok1=W.opts.q1[W.picks.q1].ok,ok2=W.opts.q2[W.picks.q2].ok;
+  const first=!S.solved[f.id];
+  S.tries[f.id]=(S.tries[f.id]||0)+1;save();
+  if(ok1&&ok2){
+    W.answered=true;
+    const n=S.tries[f.id],xp=first?(n===1?60:n===2?40:25):0;
+    S.solved[f.id]=true;save();
+    renderOpts();
+    $('#decideOut').innerHTML=`<div class="fb ok"><b>Correct: ${esc(f.title)}.</b> ${esc(f.why)}<br><br><b>Now verify.</b> The repair is applied on the bench. Run <code>${esc(f.verify)}</code> and confirm the system is clean before you close the ticket.</div>`;
+    $('#btnDecide').disabled=true;$('#btnHint').disabled=true;
+    setFault(null);W.mode='fixed';
+    conPrint(`# repair applied for ${f.inc}. Verify with: ${f.verify}`,'c-ok');
+    refreshBench();
+    if(xp)award(xp,f.inc+' solved');else renderPath();
+  }else{
+    const m=[ok1?'The location is right.':'The location is not right yet.',ok2?'The first action is right.':'The first action is not the best one. Think: evidence first, cheapest reversible step first, prove the part before replacing it.'];
+    $('#decideOut').innerHTML=`<div class="fb no">${m.join(' ')} Keep investigating and submit again.${!W.hinted?' A hint is available.':''}</div>`;
+  }
+});
+
+/* ================= L10 / L11 / L12 ================= */
+const LEVELS={
+L10:{unit:'HN-01 + JB-01',next:'L11 rack integration',scope:'One complete server: here the head node and the JBOG tested as one system, with golden firmware and the test OS.',
+ entry:['All boards passed L6 board test','System assembled, cabled and inspected (L7 to L9)','Golden firmware list and the BOM loaded in the test system'],
+ exit:['Every stage passes with no open retest','Both controller logs free of new events','Configuration matches the BOM; logs archived under the unit serial'],
+ stages:[{id:'inv',n:'Inventory and BOM compare',d:'FRU serials, part numbers, device count: 16 GPU, 4 PSW, 4 NIC, 16 DIMM',t:'2 min'},{id:'fw',n:'Firmware baseline',d:'BIOS, BMC, CMC, CPLD, PSW, retimer, VBIOS and NIC flashed and verified',t:'25 min'},{id:'pcie',n:'PCIe link audit under load',d:'Every hop at expected speed and width; AER counters flat',t:'5 min'},{id:'mem',n:'CPU and memory stress',d:'All cores and DIMMs; EDAC and SEL must stay clean',t:'2 h'},{id:'gpu',n:'GPU diag and burn-in',d:'dcgmi diag -r 3, NCCL in-node, sustained load; no Xid, no ECC growth',t:'4 h'},{id:'therm',n:'Thermal and power soak',d:'Max power at max inlet; PSU redundancy pull; no throttling',t:'2 h'},{id:'cyc',n:'AC and DC cycling',d:'Same device count and link widths on every boot',t:'3 h'},{id:'fin',n:'Log review and release',d:'SEL review, logs archived, labels applied',t:'15 min'}]},
+L11:{unit:'rack R07 · 8 nodes',next:'L12 cluster integration',scope:'A full rack: eight HN + JBOG nodes, leaf and front-end switches, PDUs and all cabling, tested as one unit.',
+ entry:['Every node passed L10','Rack elevation, cabling plan and PDU plan approved','Golden firmware and configuration list for the rack'],
+ exit:['Cable map matches the plan port for port','Power within PDU and breaker limits with redundancy intact','Rack snapshot (serials, firmware, cable map) archived'],
+ stages:[{id:'rack',n:'Rack build QC',d:'Rails, torque, cable management, labels, blanks and airflow',t:'1 h'},{id:'power',n:'Power-on and PDU balance',d:'Sequenced power-up, each PSU on its planned PDU and phase, redundancy verified',t:'30 min'},{id:'cable',n:'Cable map validation',d:'LLDP and fabric neighbours compared with the plan, port by port',t:'20 min'},{id:'fwc',n:'Firmware and config consistency',d:'Every node on the same golden firmware, BIOS profile and driver stack',t:'15 min'},{id:'rstress',n:'Rack stress',d:'All nodes at max power together; intra-rack NCCL and RDMA tests',t:'4 h'},{id:'snap',n:'Rack snapshot and ship',d:'Configuration archived, shipping brackets fitted',t:'30 min'}]},
+L12:{unit:'cluster C3 · 8 racks, 64 nodes',next:'customer acceptance and production',scope:'Many racks as one system: spine fabric, storage, scheduler and the full software stack, measured against a performance baseline.',
+ entry:['Every rack passed L11','Spine fabric cabled and configured','Cluster OS image, drivers and scheduler released'],
+ exit:['Performance within the agreed margin of the reference','No uncorrectable errors during burn-in; stragglers fixed','Acceptance report signed'],
+ stages:[{id:'fab',n:'Fabric bring-up',d:'Spine and leaf links up, error counters and BER clean',t:'2 h'},{id:'stack',n:'Cluster software stack',d:'OS image, drivers, scheduler and health checks identical on every node',t:'1 h'},{id:'nccl',n:'Cluster NCCL tests',d:'all_reduce and all_to_all across racks vs baseline; slow ranks found',t:'2 h'},{id:'burn',n:'Long burn-in',d:'24 to 72 h production-like load; Xid, ECC and link counters tracked',t:'48 h'},{id:'perf',n:'Performance acceptance',d:'HPL or training throughput within the agreed margin',t:'6 h'},{id:'hand',n:'Acceptance and handover',d:'Report, open issues, spares and RMA list signed off',t:'1 h'}]}
+};
+let curLvl='L10',running=false;
+function renderLevel(){
+  const L=LEVELS[curLvl],li=a=>a.map(x=>`<li>${esc(x)}</li>`).join('');
+  $('#lvlInfo').innerHTML=`<div class="panel" style="padding:16px;display:flex;flex-direction:column;gap:14px">
+    <div><span class="eyebrow">${curLvl} scope · unit under test: ${esc(L.unit)}</span><p>${esc(L.scope)}</p></div>
+    <div><span class="eyebrow">Entry criteria</span><ul>${li(L.entry)}</ul></div>
+    <div><span class="eyebrow">Exit criteria</span><ul>${li(L.exit)}</ul></div>
+    <div><span class="eyebrow">Bench cases first caught at ${curLvl}</span><div class="chips">${FAULTS.filter(f=>f.lvl===curLvl).map(f=>`<button class="chip" type="button" data-case="${f.id}">${f.inc} · ${esc(S.solved[f.id]?f.title:f.sym)}</button>`).join('')}</div></div></div>`;
+  $('#pipe').innerHTML=L.stages.map((s,i)=>`<div class="stg" data-stg="${s.id}"><span class="n">${String(i+1).padStart(2,'0')}</span><div><div class="nm">${esc(s.n)}</div><div class="ds">${esc(s.d)} · ${esc(s.t)}</div></div><span class="res">QUEUED</span><div class="bar"><i></i></div></div>`).join('');
+  $('#lvlOut').innerHTML='';
+}
+function runLevel(withFault){
+  if(running)return;
+  renderLevel();running=true;
+  const L=LEVELS[curLvl],f=withFault?pick(FAULTS.filter(x=>x.lvl===curLvl)):null;
+  const failAt=f?L.stages.findIndex(s=>s.id===f.stage):-1,rows=$$('#pipe .stg');
+  $('#btnRunFault').disabled=$('#btnRunClean').disabled=true;
+  const head=`${curLvl} run · unit ${L.unit} · started ${dateLine()}`;
+  $('#lvlOut').innerHTML=`<div class="logbox">${esc(head)}</div>`;
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let i=0;
+  const done=(pass)=>{
+    running=false;$('#btnRunFault').disabled=$('#btnRunClean').disabled=false;
+    const firstRun=!S.levels[curLvl];S.levels[curLvl]=true;save();
+    if(pass)$('#lvlOut').innerHTML=`<div class="logbox">${esc(head)}\n${L.stages.map((s,k)=>`[${String(k+1).padStart(2,'0')}] ${s.n.padEnd(34)} PASS`).join('\n')}</div><div class="fb ok">All ${L.stages.length} stages passed. Exit criteria met: release to ${esc(L.next)}.</div>`;
+    else{
+      const st=L.stages[failAt];
+      rows.slice(failAt+1).forEach(r=>{r.querySelector('.res').textContent='HELD'});
+      $('#lvlOut').innerHTML=`<div class="logbox">${esc(head)}\n${L.stages.slice(0,failAt).map((s,k)=>`[${String(k+1).padStart(2,'0')}] ${s.n.padEnd(34)} PASS`).join('\n')}\n[${String(failAt+1).padStart(2,'0')}] ${st.n.padEnd(34)} FAIL\n\n${esc(f.log)}</div><div class="fb no"><b>Stage ${failAt+1} failed: ${esc(st.n)}.</b> The unit is on hold. Read the log, decide what it tells you, then debug it on the live bench.</div><div class="row"><button class="btn primary" type="button" data-case="${f.id}">Debug ${f.inc} on the bench</button></div>`;
+    }
+    if(firstRun)award(30,curLvl+' flow run');else renderPath();
+  };
+  const step=()=>{
+    if(i>=rows.length){done(true);return}
+    const r=rows[i],bar=r.querySelector('.bar i'),t0=performance.now(),dur=reduce?60:480+Math.random()*420;
+    r.className='stg run';r.querySelector('.res').textContent='RUNNING';
+    const tick=now=>{
+      const p=Math.min(1,(now-t0)/dur);bar.style.width=(p*100).toFixed(1)+'%';
+      if(i===failAt&&p>=0.62){r.className='stg fail';r.querySelector('.res').textContent='FAIL';done(false);return}
+      if(p<1)requestAnimationFrame(tick);else{r.className='stg pass';r.querySelector('.res').textContent='PASS';i++;step()}
+    };
+    requestAnimationFrame(tick);
+  };
+  step();
+}
+$('#lvlTabs').addEventListener('click',e=>{const b=e.target.closest('[data-lvl]');if(!b||running)return;curLvl=b.dataset.lvl;$$('#lvlTabs button').forEach(x=>x.setAttribute('aria-selected',x===b?'true':'false'));renderLevel()});
+$('#btnRunFault').addEventListener('click',()=>runLevel(true));
+$('#btnRunClean').addEventListener('click',()=>runLevel(false));
+
+/* ================= lesson checks (first option is correct; shown shuffled) ================= */
+const CHECKS={
+ m1a:{q:'A JBOG fan fails. Where do you read its event?',o:['The JBOG CMC log: ipmitool -H jb01-cmc sel elist','The head node BMC log: ipmitool sel elist','dmesg on the head node','nvidia-smi -q'],w:'Each chassis has its own controller. JBOG fans, PSUs and cable presence are visible only to the CMC.'},
+ m1b:{q:'All five devices in tray 2 disappeared at once. Which parts do they share?',o:['HIC2, cable CBL-2 and PSW2 (and root port 8f:01.0)','Only the NVLink bridge','The head node DIMMs','Nothing: each GPU has its own path'],w:'Shared symptom, shared part. Everything in tray 2 reaches the CPU through the same root port, card, cable and switch.'},
+ m2a:{q:'GPUs 4 to 7 show Gen5 x16 but their host bandwidth is half. What do you check next?',o:['lspci -vvv on root port 2f:01.0 and switch upstream port 30:00.0','Replace GPUs 4 to 7','nvidia-smi topo -m','Reinstall the driver'],w:'A GPU link ends at the switch. The cable hop sits between the HIC root port and the switch upstream port, so check those two ends.'},
+ m2b:{q:'At idle every GPU shows "LnkSta: Speed 2.5GT/s (downgraded)". What does it mean?',o:['Probably nothing: GPUs downclock at idle, recheck under load','Every GPU link is damaged','The BIOS is set to Gen1','The PCIe switches are failing'],w:'Idle GPUs drop to 2.5 GT/s to save power and retrain to full speed when work arrives. Measure under load.'},
+ m3a:{q:'Xid 13 and Xid 31 on one GPU, DCGM level 3 passes, ECC is clean. Most likely cause?',o:['The application','The GPU memory','The PCIe switch','The NVLink bridge'],w:'Xid 13 and 31 describe the program touching memory it does not own. With a clean diag and clean ECC, it is software.'},
+ m3b:{q:'nvidia-smi shows "Remapped Rows … Pending: Yes". What do you do?',o:['Drain the GPU, reset it or reboot, confirm Pending: No, rerun diag','RMA the GPU now','Disable ECC','Ignore it and return to service'],w:'Pending means a spare row is assigned and takes effect on the next GPU reset. RMA only when remapping fails or spares run out.'},
+ m4a:{q:'The OS on the head node is hung. How do you read its sensors?',o:['Out-of-band: ipmitool -I lanplus -H hn01-bmc -U <user> -P <pass> sdr','ipmitool sdr from the hung OS','nvidia-smi -q','dmesg'],w:'The BMC runs on standby power and answers over the management network even when the OS is dead.'},
+ m4b:{q:'JBOG PSU3 logs "Power Supply AC lost". What do you check first?',o:['The PSU3 power cord, its PDU outlet and breaker','Replace PSU3','Update the CMC firmware','Reseat all GPUs'],w:'AC lost means no input. A failed PSU logs "Failure detected". Check the feed before the part.'},
+ m5a:{q:'You swap the GPUs in slots 6 and 7. Xid 79 now appears at slot 6, where the old slot-7 GPU sits. What failed?',o:['The GPU module','Slot 7','PSW1','Cable CBL-1'],w:'The fault followed the part. That proves the GPU, and gives you the evidence for the RMA.'},
+ m5b:{q:'What do you do before reseating anything?',o:['Capture SEL from both controllers, dmesg and the test logs','Clear the SEL so new events are easy to see','Update all firmware','Reboot twice'],w:'Reseating can make a fault disappear. Without saved evidence you cannot prove what was wrong.'},
+ m6a:{q:'Where should a crossed backend cable first be caught?',o:['L11 cable map validation','L10 GPU burn-in','L12 performance acceptance','It cannot be caught by testing'],w:'Links come up even when crossed. Only comparing LLDP neighbours with the plan at L11 catches it before it slows the cluster.'},
+ m6b:{q:'Which level first proves cross-rack NCCL bandwidth against a baseline?',o:['L12','L10','L11','L6'],w:'Cross-rack collectives need the spine fabric, which only exists at L12.'}
+};
+function renderCheck(el){
+  const id=el.dataset.check,c=CHECKS[id];if(!c)return;
+  const order=shuffle([0,1,2,3]);
+  el.innerHTML=`<span class="eyebrow">Check ${id.toUpperCase()}${S.checks[id]?' · passed before':' · 15 XP'}</span><p class="qt">${esc(c.q)}</p><div class="opts">${order.map((oi,k)=>`<button type="button" class="optbtn" data-coi="${oi}"><span class="ltr">${LETTERS[k]}</span><span>${esc(c.o[oi])}</span></button>`).join('')}</div><div class="cfb"></div>`;
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-coi]');if(!b)return;
+  const el=b.closest('.check'),id=el.dataset.check,ok=b.dataset.coi==='0';
+  b.classList.add(ok?'right':'wrong');b.disabled=true;
+  if(ok){
+    $$('.optbtn',el).forEach(x=>x.disabled=true);
+    el.querySelector('.cfb').innerHTML=`<div class="fb ok">${esc(CHECKS[id].w)}</div>`;
+    if(!S.checks[id]){S.checks[id]=true;save();award(15,'check '+id.toUpperCase())}
+  }else el.querySelector('.cfb').innerHTML='<div class="fb no">Not that one. Try again.</div>';
+});
+$('#modlist').addEventListener('click',e=>{
+  const b=e.target.closest('[data-mod]');if(!b)return;
+  $$('#modlist button').forEach(x=>x.setAttribute('aria-selected',x===b?'true':'false'));
+  $$('#modpane .mod').forEach(m=>m.hidden=m.id!==b.dataset.mod);
+  $('#v-learn').scrollIntoView({block:'start'});
+});
+
+/* ================= question bank: drill + exam (first option is correct) ================= */
+const BANK=[
+ {q:'Xid 79 means:',o:['The GPU has fallen off the bus','A double-bit ECC error','An NVLink error','An application memory fault'],w:'Xid 79: the GPU stopped responding on PCIe. Check power, seating and the link before blaming the GPU.'},
+ {q:'Xid 48 indicates:',o:['An uncorrectable double-bit ECC error','A GPU thermal shutdown','A PCIe link retrain','A driver timeout'],w:'Xid 48 is a DBE in GPU memory; check row remapping next.'},
+ {q:'Xid 74 points first at:',o:['NVLink: bridge seating, then bridge, then GPU','The PCIe switch','The PSU','The CPU'],w:'Xid 74 is an NVLink error.'},
+ {q:'Xid 13 and 31 with a clean DCGM level 3 run most likely mean:',o:['An application fault','A failing GPU','A bad PCIe cable','A failing fan'],w:'Both describe illegal memory access by a program.'},
+ {q:'Xid 64 means:',o:['Row remapping or page retirement failed: RMA candidate','A remap was recorded successfully','NVLink training failed','The GPU is idle'],w:'63 records a remap; 64 is the failure to do it.'},
+ {q:'Xid 95 (uncontained ECC error) requires:',o:['A GPU reset; every application on that GPU is affected','Nothing; it is informational','A BIOS update','Replacing the NIC'],w:'Contained (94) kills one app; uncontained (95) affects all apps on the GPU.'},
+ {q:'"Remapped Rows Pending: Yes". Next step?',o:['Reset the drained GPU or reboot, then rerun diagnostics','RMA immediately','Disable ECC','Lower the power limit'],w:'The remap takes effect on reset.'},
+ {q:'LnkCap x16, LnkSta "Width x8 (downgraded)" means:',o:['The link trained narrower than it can: suspect cable, connector or slot','The device is a x8 device','The link is idle','ACS is enabled'],w:'Width drops on lane faults; speed drops on signal quality.'},
+ {q:'GPU at idle shows 2.5 GT/s with LnkCap 32 GT/s. You:',o:['Recheck under load; idle downclocking is normal','Replace the GPU','Replace the switch','Force Gen5 in BIOS'],w:'GPUs save power by lowering link speed at idle.'},
+ {q:'A PCIe Gen5 x16 link carries roughly how much per direction?',o:['About 63 GB/s','About 16 GB/s','About 128 GB/s','About 8 GB/s'],w:'32 GT/s × 16 lanes with 128b/130b encoding ≈ 63 GB/s.'},
+ {q:'A root port shows DLActive-. That means:',o:['No data link has trained behind that port','The link is at full speed','AER is disabled','The device is in D3'],w:'DLActive- is the clearest sign nothing is connected or trained.'},
+ {q:'"SDES" in a downstream port AER log is:',o:['Surprise Down: the device behind the port dropped its link','A correctable receiver error','A config space read','A firmware update event'],w:'Surprise Down is a fatal uncorrectable error.'},
+ {q:'A steady flood of correctable RxErr on one link suggests:',o:['Signal integrity: cable, connector or retimer','An application bug','A memory error','Normal operation'],w:'Correctable means recovered, but a flood means a weak link.'},
+ {q:'Which controller logs JBOG fan and PSU events?',o:['The JBOG CMC','The head node BMC','The GPU driver','The NIC firmware'],w:'Each chassis reports its own sensors.'},
+ {q:'To read sensors while the OS is hung you use:',o:['ipmitool -I lanplus -H <controller> … sdr (out-of-band)','ipmitool sdr in the OS','nvidia-smi','lspci'],w:'Out-of-band works without the OS.'},
+ {q:'IPMI threshold "lcr" means:',o:['Lower critical','Lower recoverable','Last corrected reading','Link check required'],w:'lnr, lcr, lnc, unc, ucr, unr: non-recoverable, critical, non-critical, lower and upper.'},
+ {q:'PSU3 logs "Power Supply AC lost". First check:',o:['The cord, PDU outlet and breaker feeding PSU3','Replace PSU3','Update BMC firmware','Reseat the GPUs'],w:'AC lost = no input. Failure detected = the PSU.'},
+ {q:'nvidia-smi index numbers:',o:['Can shift when a GPU disappears; record Bus-Id and serial','Always match the physical slot','Are printed on the chassis','Never change'],w:'Index is enumeration order, not location.'},
+ {q:'HW Thermal Slowdown on two neighbouring GPUs under load suggests:',o:['A cooling fault near them, such as a failed fan','Two bad GPUs','A driver bug','A PCIe fault'],w:'Shared symptom, shared cause: their fan or airflow.'},
+ {q:'You swap a suspect DIMM to another slot and the errors follow it. Conclusion:',o:['The DIMM is bad','The slot is bad','The CPU is bad','The test is wrong'],w:'Follows the part = part.'},
+ {q:'Errors stay at the slot after swapping DIMMs. Next suspects:',o:['The slot, socket pins or the memory controller','The DIMM you removed','The GPU','The PSU'],w:'Stays with the position = the position.'},
+ {q:'Before reseating anything you should:',o:['Capture SEL, kernel log and test logs','Clear the SEL','Update firmware','Run a reboot loop'],w:'Evidence first.'},
+ {q:'NFF stands for:',o:['No fault found','Network fabric failure','New firmware flashed','Non-fatal fault'],w:'Log NFF with what you touched; repeated NFF escalates.'},
+ {q:'Which level first validates the rack cable map against the plan?',o:['L11','L10','L12','L6'],w:'Rack cabling exists at L11.'},
+ {q:'L10 covers:',o:['One complete system with firmware and test OS','A single board','A whole rack','A whole cluster'],w:'L10 is system-level integration and test.'},
+ {q:'L12 covers:',o:['Multi-rack cluster integration and acceptance','A single server','Board repair','Component sourcing'],w:'L12 is the cluster level.'},
+ {q:'Which is an L12 test?',o:['Cross-rack NCCL all-reduce against a baseline','DIMM stress on one node','BOM compare','Rack torque check'],w:'Cross-rack needs the spine fabric.'},
+ {q:'ACS redirect enabled on PCIe switch downstream ports on a bare-metal GPU node causes:',o:['GPU-to-NIC and peer traffic forced through the CPU, cutting bandwidth','Faster RDMA','GPUs falling off the bus','ECC errors'],w:'Peer traffic should turn inside the switch.'},
+ {q:'All backend links are up at 400G but LLDP neighbours do not match the plan. The fix:',o:['Recable to the plan','Replace the NICs','Change the switch config to match','Nothing; links are up'],w:'Link up proves the cable works, not that it goes to the right port.'},
+ {q:'GPUs 4 to 7 show x16 Gen5 but half host bandwidth. The narrow link is:',o:['Upstream: HIC1 root port, CBL-1 or the PSW1 upstream port','Inside each GPU','The NVLink bridge','The NIC'],w:'Common slowdown = shared upstream path.'},
+ {q:'All five devices behind one PCIe switch vanish together. Least likely cause:',o:['A single bad GPU','The uplink cable','The HIC','The switch'],w:'One GPU cannot take four others and a NIC with it.'},
+ {q:'"NV2" between two GPUs in topo -m means:',o:['They connect through two bonded NVLinks','PCIe Gen2','Two PCIe bridges','NUMA node 2'],w:'NV# counts bonded NVLinks.'},
+ {q:'"PIX" in topo -m means:',o:['At most a single PCIe bridge between the devices','Crossing the CPU interconnect','An NVLink','Same device'],w:'PIX = under the same switch on this bench.'},
+ {q:'dcgmi diag -r 1 mainly checks:',o:['Deployment and software readiness, in seconds','Memory bandwidth','Full stress','NVLink bandwidth'],w:'r1 is the quick deployment check.'},
+ {q:'Which DCGM level adds targeted stress and power tests?',o:['Level 3','Level 1','Level 2','None'],w:'r3 adds stress, power and memory bandwidth.'},
+ {q:'An AC cycle differs from a DC cycle because:',o:['It removes input power, so the controllers and standby rails restart too','It is faster','It only restarts the OS','It flashes firmware'],w:'Some faults only clear, or only appear, after an AC cycle.'},
+ {q:'Correctable ECC errors on a DIMM:',o:['Are fixed by ECC, but a rising rate predicts failure','Can always be ignored','Mean the DIMM is dead','Come from the GPU'],w:'Track the rate against your site limit.'},
+ {q:'One GPU\'s VBIOS differs from its neighbours at L11. Fix:',o:['Flash it to the golden version per SOP and retest','RMA it','Downgrade the others','Ship it'],w:'Configuration drift is fixed by restoring the golden baseline.'}
+];
+
+/* ================= drill ================= */
+let dr=null;
+function drillNext(){
+  const q=pick(BANK.filter(x=>x!==dr.last));dr.last=q;
+  const order=shuffle([0,1,2,3]);
+  $('#drQ').textContent=q.q;
+  $('#drOpts').innerHTML=order.map((oi,k)=>`<button type="button" class="optbtn" data-doi="${oi}"><span class="ltr">${LETTERS[k]}</span><span>${esc(q.o[oi])}</span></button>`).join('');
+}
+function drillTick(){
+  const left=Math.max(0,dr.end-Date.now());
+  $('#drTime').textContent=Math.ceil(left/1000);$('#drBar').style.width=(left/600)+'%';
+  if(left<=0)drillEnd();
+}
+function drillEnd(){
+  clearInterval(dr.timer);dr.on=false;
+  $('#btnDrill').disabled=false;$('#btnDrill').textContent='Play again';$('#drOpts').innerHTML='';
+  const best=dr.score>S.drillBest;if(best){S.drillBest=dr.score;save()}
+  $('#drBest').textContent=S.drillBest;
+  $('#drQ').textContent=`Time. You scored ${dr.score}${best?', a new personal best':''}.`;
+  const xp=Math.min(60,dr.score*5);if(xp)award(xp,'drill round');else renderPath();
+}
+$('#btnDrill').addEventListener('click',()=>{
+  if(dr&&dr.on)return;
+  dr={on:true,score:0,streak:0,end:Date.now()+60000,last:null};
+  $('#drScore').textContent=0;$('#drStreak').textContent=0;$('#drFb').innerHTML='';$('#btnDrill').disabled=true;
+  drillNext();dr.timer=setInterval(drillTick,200);
+});
+$('#drOpts').addEventListener('click',e=>{
+  const b=e.target.closest('[data-doi]');if(!b||!dr||!dr.on)return;
+  const q=dr.last;
+  if(b.dataset.doi==='0'){dr.score++;dr.streak++;$('#drFb').innerHTML=''}
+  else{dr.streak=0;dr.end-=3000;$('#drFb').innerHTML=`<div class="fb no"><b>${esc(q.o[0])}.</b> ${esc(q.w)}</div>`}
+  $('#drScore').textContent=dr.score;$('#drStreak').textContent=dr.streak;
+  drillNext();
+});
+
+/* ================= exam ================= */
+let ex=null;
+function renderExam(){
+  $('#examBox').innerHTML=ex.qs.map((x,i)=>`<div class="exam-q"><span class="qn">QUESTION ${i+1} OF 20</span><p class="qtext">${esc(x.q.q)}</p><div class="opts">${x.order.map((oi,k)=>{
+    let cl='';if(x.pick===oi)cl=' pick';if(ex.done){if(oi===0)cl=' right';else if(x.pick===oi)cl=' wrong'}
+    return`<button type="button" class="optbtn${cl}" data-qi="${i}" data-eoi="${oi}"${ex.done?' disabled':''}><span class="ltr">${LETTERS[k]}</span><span>${esc(x.q.o[oi])}</span></button>`;
+  }).join('')}</div>${ex.done?`<p class="why">${esc(x.q.w)}</p>`:''}</div>`).join('')+(ex.done?'':`<div class="row" style="margin-top:18px"><button class="btn primary" type="button" id="btnSubmitExam">Submit exam</button><span class="small muted" id="exCount"></span></div>`);
+  const c=$('#exCount');if(c)c.textContent=`${ex.qs.filter(x=>x.pick!=null).length} of 20 answered`;
+}
+$('#btnExam').addEventListener('click',()=>{
+  ex={qs:shuffle(BANK).slice(0,20).map(q=>({q,order:shuffle([0,1,2,3]),pick:null})),done:false};
+  $('#examRes').innerHTML='';renderExam();
+});
+$('#examBox').addEventListener('click',e=>{
+  if(!ex||ex.done)return;
+  const b=e.target.closest('[data-eoi]');
+  if(b){ex.qs[+b.dataset.qi].pick=+b.dataset.eoi;renderExam();return}
+  if(e.target.closest('#btnSubmitExam')){
+    const left=ex.qs.filter(x=>x.pick==null).length;
+    if(left){$('#exCount').textContent=`${left} question${left>1?'s':''} still unanswered`;return}
+    ex.done=true;
+    const score=ex.qs.filter(x=>x.pick===0).length,pass=score>=16,firstPass=pass&&!(S.examBest>=16);
+    S.examBest=Math.max(S.examBest||0,score);save();
+    renderExam();
+    $('#examRes').innerHTML=`<div class="fb ${pass?'ok':'no'}" style="margin-top:18px;max-width:820px"><b>${score} / 20 · ${pass?'Passed':'Not yet'}.</b> ${pass?'You are signed off on this bench. Keep your edge with drills and new cases.':'Review the reasons above, revisit the modules, and try a new exam.'}</div>`;
+    $('#examRes').scrollIntoView({behavior:'smooth',block:'center'});
+    if(firstPass)award(150,'exam passed');else renderPath();
+  }
+});
+
+/* ================= start ================= */
+function refreshInspValues(){
+  const info=inspInfo(W.sel),dl=$('#insp dl.kv');
+  if(dl)dl.innerHTML=info.kv.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
+}
+fillFaultSel();buildTopo();renderXP();renderCases();renderLevel();
+$$('.check').forEach(renderCheck);
+updThemeBtn();$('#drBest').textContent=S.drillBest;
+conPrint('JBOG Diag Bench console · simulated diag image on hn-01\nType help, or tap a command below. Every part on the topology lists its own commands in the inspector.','c-dim');
+show(location.hash.slice(1)||'brief');
+setInterval(()=>{
+  if(!$('#v-bench').classList.contains('on'))return;
+  paintTopo();refreshInspValues();$('#modeNote').textContent=benchNote();
+},1500);
+})();
+</script>
